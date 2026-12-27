@@ -76,6 +76,7 @@ select{appearance:none;padding-right:36px;background:#efe4c8 url("data:image/svg
 #chosen b{font:400 20px/1.3 var(--head)}
 #hits{max-height:264px;overflow-y:auto;margin-top:6px;border:1px solid #6b4d3a66;background:#efe4c855}
 #hits button{display:block;width:100%;text-align:left;padding:8px 12px;border-bottom:1px solid #6b4d3a44}
+#hits small{display:block;font-size:13px;line-height:1.4;opacity:.85}
 #hits p{padding:10px 12px;font-size:14px}
 .err{margin-top:12px;padding:12px 14px;border:1px solid var(--blood);background:#2c1418;color:#f3d9c4;font-size:15px}
 .vow{margin-top:16px;padding-top:12px;border-top:1px solid #6b4d3a66;font:400 18px/1.5 var(--head)}
@@ -225,10 +226,10 @@ nav [aria-current=page]{color:var(--flame);font-weight:700}
    <p class="lab" id="l-op">知らせる向き</p>
    <div class="seg" id="sg-op" role="group" aria-labelledby="l-op"><button type="button" data-a="op" data-v="le">安くなったら</button><button type="button" data-a="op" data-v="ge">高くなったら</button></div>
    <label for="f-t">目標の値段</label>
-   <div class="step"><button type="button" data-a="nud" data-v="-1" aria-label="目標を下げる">−</button><input type="text" id="f-t" inputmode="numeric" autocomplete="off"><button type="button" data-a="nud" data-v="1" aria-label="目標を上げる">＋</button></div>
+   <div class="step"><button type="button" data-a="nud" data-v="-1" aria-label="目標を下げる">−</button><input type="text" id="f-t" inputmode="numeric" enterkeyhint="done" autocomplete="off"><button type="button" data-a="nud" data-v="1" aria-label="目標を上げる">＋</button></div>
    <p id="f-now" style="font-size:14px;margin-top:6px"></p>
    <p class="vow" id="vow"></p><p class="warn" id="warn" role="status"></p>
-   <button class="btn" id="save">見張りに加える</button>
+   <button type="button" class="btn" id="save" data-a="save">見張りに加える</button>
    <div class="two" id="more"><button type="button" class="btn line" data-a="rest" id="b-rest">休ませる</button><button type="button" class="btn line" data-a="del">消す</button></div>
   </form>
   <p class="note" style="margin-top:12px">一度知らせたら、目標から外れてまた届くまでは知らせない。</p>
@@ -332,11 +333,13 @@ function draw(){
 // 追加・編集
 const newF=()=>({id:0,i:'',s:'',sd:'sell',op:'ge',t:''});
 let NM=null,NMp=null;
-function goods(sd){ // いま値段が出ている商品だけを、名前順で
+const ssOf=(sd,i)=>Object.keys(P[sd]).filter(s=>P[sd][s][i]).sort((a,b)=>(P[sd][a][i][0]-P[sd][b][i][0])*(sd==='buy'?1:-1));
+function goods(sd){ // いま値段が出ている商品だけを、名前順で。同じ名前の別の品があるので、値段の出ている駅も添える
  if(!P)return[];if(NMp!==P){NM={};NMp=P}
  if(!NM[sd]){const ids=new Set();for(const s in P[sd])for(const i in P[sd][s])if(NAMES.items[i])ids.add(i);
-  const l=[...ids].map(i=>[i,NAMES.items[i]]),c={};for(const x of l)c[x[1]]=(c[x[1]]||0)+1;
-  NM[sd]=l.map(([i,m])=>[i,c[m]>1?`${m}（${i.slice(-4)}）`:m]).sort((a,b)=>a[1].localeCompare(b[1],'ja'))}
+  const l=[...ids].map(i=>[i,NAMES.items[i],ssOf(sd,i).map(sta)]),same={},full={};
+  for(const[,m,a]of l){same[m]=(same[m]||0)+1;const k=m+'|'+a.slice().sort();full[k]=(full[k]||0)+1}
+  NM[sd]=l.map(([i,m,a])=>[i,full[m+'|'+a.slice().sort()]>1?`${m}（${i.slice(-4)}）`:m,same[m]>1||a.length<4?a.join('、'):`${a.slice(0,3).join('、')} ほか${a.length-3}駅`]).sort((a,b)=>a[1].localeCompare(b[1],'ja')||a[2].localeCompare(b[2],'ja'))}
  return NM[sd]}
 const kana=s=>s.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
 function form(){
@@ -345,8 +348,8 @@ function form(){
  for(const[g,v]of[['sg-op',f.op],['sg-sd',f.sd]])$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  $('chosen').hidden=!f.i;$('chosen').querySelector('b').textContent=f.i?item(f.i):'';$('seek').hidden=!!f.i;
  if(!f.i){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(x=>kana(x[1]).includes(q)):G;
-  $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(x=>`<button type="button" data-a="item" data-v="${x[0]}">${esc(x[1])}</button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
- const ss=f.i&&P?Object.keys(P[f.sd]).filter(s=>P[f.sd][s][f.i]).sort((a,b)=>(P[f.sd][a][f.i][0]-P[f.sd][b][f.i][0])*(f.sd==='buy'?1:-1)):[];
+  $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(x=>`<button type="button" data-a="item" data-v="${x[0]}">${esc(x[1])}<small>${esc(x[2])}</small></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
+ const ss=f.i&&P?ssOf(f.sd,f.i):[];
  if(f.s&&!ss.includes(f.s))ss.unshift(f.s);
  $('f-s').innerHTML=`<option value="">${f.i?ss.length?'駅を選ぶ':'いま値段の出ている駅がない':'先に商品を選ぶ'}</option>`+ss.map(s=>`<option value="${s}">${esc(sta(s))}${pr({...f,s})?'　'+n(pr({...f,s})[0]):''}</option>`).join('');$('f-s').value=f.s;$('f-s').disabled=!f.i;
  if($('f-t').value!==f.t)$('f-t').value=f.t;
@@ -383,9 +386,12 @@ const act={
  bat:()=>N.openApp()
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](b.dataset.v&&/^-?1$/.test(b.dataset.v)&&b.dataset.a==='nud'?+b.dataset.v:b.dataset.v)});
-$('form').addEventListener('submit',e=>{e.preventDefault();const f=S.f;if($('save').disabled)return;const w={i:f.i,s:f.s,sd:f.sd,op:f.op,t:+f.t,p:pr(f)};
+act.save=()=>{const f=S.f;if($('save').disabled)return;const w={i:f.i,s:f.s,sd:f.sd,op:f.op,t:+f.t,p:pr(f)};
  if(f.id)Object.assign(S.w.find(x=>x.id===f.id),w);else S.w.push({...w,id:Date.now(),on:1});
- S.f=null;if(document.activeElement)document.activeElement.blur();change();go('list');toast(f.id?'見張りを直した。':'見張りに加えた。')});
+ S.f=null;if(document.activeElement)document.activeElement.blur();change();go('list');toast(f.id?'見張りを直した。':'見張りに加えた。')};
+// キーボードの決定では加えず、キーボードを閉じるだけ。加えるのはボタンだけ
+$('form').addEventListener('submit',e=>e.preventDefault());
+$('form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();e.target.blur()}});
 $('f-q').addEventListener('input',e=>{find=e.target.value;form()});
 $('f-s').addEventListener('change',e=>{S.f.s=e.target.value;auto();draw()});
 $('f-t').addEventListener('input',e=>{S.f.t=e.target.value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,'').slice(0,7);form()});

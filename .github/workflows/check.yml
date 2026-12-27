@@ -20,7 +20,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --pattern '*.apk' --output /tmp/app.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # 上書きで入れられるよう、どの版も同じ署名か（証明書の指紋は秘密ではない）
+          for T in $(gh release list --limit 5 --json tagName --jq '.[].tagName'); do
+            gh release download "$T" --pattern '*.apk' --output "/tmp/$T.apk"
+            echo "署名 $T $("$BT/apksigner" verify --print-certs "/tmp/$T.apk" | grep -m1 'SHA-256' | awk '{print $NF}')"
+          done
+          gh release download --pattern '*.apk' --output /tmp/app.apk
+          echo "画面 Enter対策=$(unzip -p /tmp/app.apk assets/index.html | grep -c 'act.save=') 駅の表示=$(unzip -p /tmp/app.apk assets/index.html | grep -c 'ssOf=')"
           "$BT/apksigner" verify --verbose /tmp/app.apk | head -8
           "$BT/aapt2" dump badging /tmp/app.apk | grep -E "^(package|sdkVersion|minSdk|targetSdk|uses-permission|launchable)"
