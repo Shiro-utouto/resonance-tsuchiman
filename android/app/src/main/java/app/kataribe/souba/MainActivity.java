@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Api.register(this);
-        Update.changed = () -> js("update()");
+        Update.changed = () -> js("window.update&&update()");
         Update.look(this, false);
     }
 

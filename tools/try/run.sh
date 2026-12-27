@@ -13,7 +13,7 @@ api() { curl -sS -X "$1" -H "authorization: Bearer $KEY" ${3:+--data "$3"} "http
 
 node tools/try/trade.mjs > /dev/null 2>&1 & TRADE=$!
 cd watcher; npm ci --silent
-node -e 'const e=process.env;require("fs").writeFileSync(".dev.vars","APP_KEY="+process.argv[1]+"\nTRADE_URL=http://127.0.0.1:8790/\nFIREBASE_SERVICE_ACCOUNT="+JSON.stringify(JSON.stringify(JSON.parse(e.FIREBASE_SERVICE_ACCOUNT)))+"\n")' "$KEY"
+node -e 'const e=process.env;require("fs").writeFileSync(".dev.vars","APP_KEY="+process.argv[1]+"\nTRADE_URL=http://127.0.0.1:8790/\nFIREBASE_SERVICE_ACCOUNT="+String.fromCharCode(39)+JSON.stringify(JSON.parse(e.FIREBASE_SERVICE_ACCOUNT))+String.fromCharCode(39)+"\n")' "$KEY"
 serve() { # serve 版 → その版を配る見張り役を立て直す
   if [ -f "$T/pid" ]; then kill -- -"$(cat "$T/pid")" 2>/dev/null; sleep 3; fi
   rm -f update/*.apk; cp "$T/$1.apk" "update/app-$1.apk"
@@ -66,10 +66,11 @@ want "記録も残っている" bash -c "python3 $ROOT/tools/try/ui.py tap お�
 # だめなものは入れない: 署名違い、中身が欠けたもの
 serve 102; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 5; ui tap 設定
 want "署名違いは断る" ui wait 署名の違う 60; shot 10-wrong
-serve 102 "$(printf '0%.0s' $(seq 1 64))"; ui tap 新しい版を探す
+serve 102 "$(printf '0%.0s' $(seq 1 64))"; for _ in 1 2 3 4; do adb shell input swipe 500 1300 500 500 300; done; sleep 2; ui tap 新しい版を探す
 want "中身が違えば捨てる" ui wait 欠けていた 60
 want "ボタンは出ない" ui none 新しい版に入れ替える
 want "版は101のまま" test "$(ver)" = 101
-adb logcat -d | grep -E "AndroidRuntime|chromium.*(Error|SyntaxError)" | head -20
+adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*Error" | head -20 || true
+echo "最後の送信: $(api POST /test)"
 kill -- -"$(cat "$T/pid")" 2>/dev/null; rm -f .dev.vars; adb emu kill > /dev/null 2>&1; kill $TRADE; sleep 3; pkill -f qemu-system
 exit $BAD
