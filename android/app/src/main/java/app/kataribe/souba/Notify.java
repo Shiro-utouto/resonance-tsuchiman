@@ -56,14 +56,23 @@ final class Notify {
         } else if (kind.equals("test")) {
             title = "試しの通知";
             text = "見張り役からこの端末まで届いた。";
+        } else if (kind.equals("update")) {
+            int code;
+            try { code = Integer.parseInt(String.valueOf(d.get("code"))); } catch (NumberFormatException e) { return; }
+            if (code <= Update.installed(c)) return;
+            title = "新しい版 0." + code + " がある";
+            text = "開くと落ちてきて、入れ替えられる。見張りはそのまま残る。";
+        } else if (kind.equals("updated")) {
+            title = "新しい版 " + BuildConfig.VERSION_NAME + " に入れ替わった";
+            text = "見張りはそのまま続いている。";
         } else return;
 
         var s = Settings.read(c);
-        boolean quiet = Settings.quietNow(c) && !kind.equals("test");
+        boolean app = kind.startsWith("update"), quiet = app || Settings.quietNow(c) && !kind.equals("test");   // 版の知らせは鳴らさない
         String snd = s.optString("snd", "bell"), channel = "none0";
         for (String x : SOUNDS) if (x.equals(snd)) channel = snd + (s.optBoolean("vib", true) ? 1 : 0);
-        String tale = s.optBoolean("tale", true) && !kind.equals("trouble") ? "\n" + TALES[(int) (System.currentTimeMillis() / 60000 % TALES.length)] : "";
-        int id = hit ? ("w" + d.get("id")).hashCode() : kind.hashCode();
+        String tale = s.optBoolean("tale", true) && !kind.equals("trouble") ? "\n" + (app ? "語り手が、古い頁を綴じ直しました。" : TALES[(int) (System.currentTimeMillis() / 60000 % TALES.length)]) : "";
+        int id = hit ? ("w" + d.get("id")).hashCode() : app ? "update".hashCode() : kind.hashCode();
         PendingIntent open = PendingIntent.getActivity(c, id, new Intent(c, MainActivity.class).putExtra("tab", hit ? "log" : "list").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, quiet ? "quiet" : channel)
             .setSmallIcon(R.drawable.ic_hat).setLargeIcon(face(c)).setColor(0xFF8A1C26)

@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Api.register(this);
+        Update.changed = () -> js("update()");
+        Update.look(this, false);
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -53,9 +55,10 @@ public class MainActivity extends Activity {
         if (ready && tab != null) js("openTab(" + JSONObject.quote(tab.equals("log") ? "log" : "list") + ")");
         if (ready) tab = null;
     }
-    @Override protected void onResume() { super.onResume(); web.onResume(); if (ready) js("wake()"); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); if (ready) js("wake()"); Update.back(this); Update.look(this, false); }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
     @Override protected void onDestroy() {
+        Update.changed = null;
         if (player != null) player.release();
         web.destroy();
         web = null;
@@ -84,6 +87,9 @@ public class MainActivity extends Activity {
                 if (player != null) player.start();
             });
         }
+        @JavascriptInterface public String update() { return Update.json(MainActivity.this); }
+        @JavascriptInterface public void look() { Update.look(MainActivity.this, true); }
+        @JavascriptInterface public void install() { runOnUiThread(() -> Update.install(MainActivity.this)); }
         @JavascriptInterface public void openNotif() {
             startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
         }

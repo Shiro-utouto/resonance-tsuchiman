@@ -13,6 +13,7 @@ android {
         versionCode Integer.parseInt(env("BUILD_NO") ?: "1")
         versionName "0." + (env("BUILD_NO") ?: "1")
         // 見張り役の住所と鍵は、組み立てのときだけ渡す。ソースには書かない
+        manifestPlaceholders = [clear: env("TRY") ? "true" : "false"]   // 暗号化なしの通信は、組み立て機の中で試すときだけ
         buildConfigField "String", "SERVER", "\"${env('SERVER_URL')}\""
         buildConfigField "String", "KEY", "\"${env('APP_KEY')}\""
     }

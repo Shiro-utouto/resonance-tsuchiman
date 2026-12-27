@@ -4,6 +4,12 @@ import { Fcm } from "./fcm.js";
 const REFUSED = [401, 403, 429, 451];   // 断られたら、Kenが押し直すまで読みに行かない
 const QUIET_FAILS = 12;                 // 1時間続けて読めなければ、1回だけ知らせる
 
+// いま配っているアプリの版。組み立てのときに wrangler deploy --var で渡される
+export function release(env) {
+  const code = Number(env.APP_CODE), size = Number(env.APP_SIZE), sha256 = String(env.APP_SHA256 ?? "");
+  return code > 0 && size > 0 && /^[0-9a-f]{64}$/.test(sha256) ? { code, name: `0.${code}`, size, sha256 } : null;
+}
+
 export class Core {
   // store: get/put、fetcher: fetch、clock: 今の秒
   constructor(store, env, fetcher, clock) {
@@ -59,6 +65,13 @@ export class Core {
     }
     await this.store.put("watches", watches);
     if (sent.length) await this.store.put("log", [...sent, ...(await this.get("log", []))].slice(0, 50));
+  }
+
+  // 新しい版を置いたら、端末に1回だけ伝える。もう入っている版なら、アプリの側で黙って捨てる
+  async announce() {
+    const app = release(this.env);
+    if (!app || app.code <= (await this.get("told", 0)) || !(await this.get("token"))) return;
+    if ((await this.push({ kind: "update", code: app.code, name: app.name }, this.clock())) === "sent") await this.store.put("told", app.code);
   }
 
   async push(data, now) {

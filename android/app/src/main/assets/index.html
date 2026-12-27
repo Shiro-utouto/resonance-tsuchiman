@@ -208,6 +208,7 @@ nav [aria-current=page]{color:var(--flame);font-weight:700}
  </div>
 
  <section id="v-list">
+  <div class="err upd" id="upd" role="status" hidden><p></p><button class="btn" data-a="inst">新しい版に入れ替える</button></div>
   <button class="tell" data-a="say"><small>語り手</small><span id="say"></span></button>
   <div class="err" id="err" role="status" hidden><p></p><button class="btn dim" id="retry" data-a="retry" hidden>もう一度つないでみる</button></div>
   <div id="list"></div>
@@ -257,6 +258,12 @@ nav [aria-current=page]{color:var(--flame);font-weight:700}
   <div class="leaf">
    <div class="row"><h3 id="l-t" style="font-size:20px">語り手のひとこと</h3><button class="sw" role="switch" id="tale" data-a="tog" data-v="tale" aria-labelledby="l-t"><i></i></button></div>
    <p style="font-size:14px">通知の最後に、語り手が物語の一文を添える。</p>
+  </div>
+  <div class="leaf">
+   <h3 style="font-size:20px">アプリの版</h3>
+   <p id="ver" role="status" style="font-size:15px;margin-top:6px"></p>
+   <button class="btn" data-a="inst" id="inst" hidden>新しい版に入れ替える</button>
+   <button class="btn line" data-a="look" id="look">新しい版を探す</button>
   </div>
   <div class="leaf">
    <h3 style="font-size:20px">通知が届かないとき</h3>
@@ -362,6 +369,14 @@ function form(){
 }
 function auto(){const f=S.f,p=pr(f);if(!p)return;const v=p[0],u=v<200?1:10;f.t=String(Math.max(1,Math.round(v*(f.op==='ge'?1.1:.9)/u)*u))}
 function go(t){S.tab=t;draw();$('main').scrollTop=0;if(t==='add')loadPrices()}
+// アプリの新しい版。探す、落とす、確かめるのはアプリの側
+const UWHY={net:'見張り役につながらず、新しい版を探せなかった。',broken:'落としたものが欠けていたので捨てた。もう一度探してほしい。',wrong:'署名の違うものが届いたので、入れずに捨てた。'};
+function update(){const u=JSON.parse(N.update()),r=u.state==='ready',first=u.may?'':'初めての入れ替えでは、先に端末の設定が開く。このアプリからのインストールを許可して戻る。';
+ const t={checking:'新しい版を探している。',latest:'これがいちばん新しい版。',loading:`新しい版 ${u.name} を落としている。${u.pct}%`,ready:`新しい版 ${u.name} が届いた。見張りはそのまま残る。${first}`,asking:'端末の確認画面で決めると、入れ替わる。',error:UWHY[u.why]||''}[u.state]||'';
+ const w=r?{cancel:'入れ替えは取りやめになった。',install:'端末が入れ替えを受けつけなかった。'}[u.why]||'':'';
+ $('ver').textContent=`いまの版は ${u.now}。${w}${t}`;$('inst').hidden=!r;$('look').hidden=r;$('look').disabled=u.state==='checking'||u.state==='loading';
+ $('upd').hidden=!r;$('upd').firstElementChild.textContent=`語り手が、古い頁を綴じ直しました。${w}${t}`}
+window.update=update;
 function toast(m,u){undo=u||null;$('toast').firstElementChild.textContent=m;$('toast').lastElementChild.hidden=!u;$('toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>$('toast').hidden=true,5000)}
 const save=()=>{N.saveSettings(JSON.stringify(set));draw()};
 
@@ -382,6 +397,8 @@ const act={
  test:async()=>{toast('見張り役から通知を送っている。');const r=await call('POST','/test');toast(r.status===200&&r.body.result==='sent'?'送った。まもなく届く。':r.body&&r.body.result==='gone'?'この端末の登録が切れていた。アプリを開き直してからもう一度。':'送れなかった。設定の「通知が届かないとき」を見てほしい。')},
  tog:v=>{set[v]=!set[v];save()},
  snd:v=>{set.snd=v;save();N.play(v)},
+ look:()=>N.look(),
+ inst:()=>N.install(),
  sys:()=>N.openNotif(),
  bat:()=>N.openApp()
 };
@@ -399,10 +416,10 @@ for(const[i,k]of[['q-a','a'],['q-b','b']])$(i).addEventListener('change',e=>{if(
 // 端末の「戻る」。最初の画面なら false を返し、アプリを閉じてもらう
 window.goBack=()=>{if(S.tab==='list')return false;S.f=null;go('list');return true};
 window.openTab=t=>go(t);
-window.wake=()=>{sync()};
+window.wake=()=>{update();sync()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 setInterval(()=>{if(!document.hidden)sync()},60000);
-draw();sync();
+draw();update();sync();
 }
 </script>
 </body>

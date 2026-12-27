@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createVerify } from "node:crypto";
 import { compact, evaluate, mergeWatches } from "../src/logic.js";
-import { Core } from "../src/core.js";
+import { Core, release } from "../src/core.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const SA = JSON.stringify({ client_email: "a@example.test", project_id: "demo", token_uri: "https://token.test/", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
@@ -114,4 +114,15 @@ test("おかしな見張りは受け取らない", () => {
 test("Firebaseの鍵がなくても落ちない", async () => {
   const r = rig({ FIREBASE_SERVICE_ACCOUNT: undefined }); await r.token(); await r.set([W]); r.sell = 2450; assert.equal(await r.go(), "read");
   assert.equal((await r.core.api("POST", "/test"))[1].result, "failed");
+});
+test("新しい版は、登録のある端末に1回だけ伝える", async () => {
+  const v = { APP_CODE: "3", APP_SIZE: "10", APP_SHA256: "a".repeat(64) };
+  assert.deepEqual(release(v), { code: 3, name: "0.3", size: 10, sha256: "a".repeat(64) });
+  for (const x of [{}, { ...v, APP_CODE: "x" }, { ...v, APP_SHA256: "z" }, { ...v, APP_SIZE: "0" }]) assert.equal(release(x), null);
+  const r = rig(v); await r.core.announce(); assert.equal(r.pushes.length, 0);
+  await r.token(); r.push = () => new Response("busy", { status: 503 }); await r.core.announce(); r.push = null;
+  await r.core.announce(); await r.core.announce(); assert.equal(r.pushes.length, 1);
+  assert.deepEqual(r.pushes[0].data, { kind: "update", code: "3", name: "0.3" });
+  r.core.env.APP_CODE = "4"; await r.core.announce(); await r.core.announce(); assert.equal(r.pushes.length, 2);
+  const none = rig(); await none.token(); await none.core.announce(); assert.equal(none.pushes.length, 0);
 });

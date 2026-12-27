@@ -7,6 +7,8 @@
   // 相場チェッカーは5分ごとに値段を取り直す。1分ずらして、5分に1回だけ読む
   "triggers": { "crons": ["1-59/5 * * * *"] },
   "vars": { "TRADE_URL": "https://resonance.drakontia.com/api/trade" },
+  // アプリの新しい版を置く場所。先に index.js が鍵を確かめるので、アドレスを知っていても落とせない
+  "assets": { "directory": "./update", "binding": "UPDATE", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
   "durable_objects": { "bindings": [{ "name": "WATCHER", "class_name": "WatcherObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WatcherObject"] }]
 }

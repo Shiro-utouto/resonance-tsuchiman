@@ -29,22 +29,16 @@ jobs:
         working-directory: watcher
         run: npm ci && npm test
 
-      - name: 見張り役をCloudflareに置く
+      - name: 見張り役の住所を調べる
         id: watcher
-        working-directory: watcher
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          WRANGLER_SEND_METRICS: "false"
         run: |
           set -euo pipefail
-          npx wrangler deploy 2>&1 | tee /tmp/deploy.log
-          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1 || true)
-          if [ -z "$URL" ]; then echo "::error::見張り役の住所が分からない。Cloudflareの Workers & Pages を一度開いてから、やり直してください。"; exit 1; fi
-          APP_KEY=$(node ../tools/derive.mjs app); echo "::add-mask::$APP_KEY"
-          APP_KEY="$APP_KEY" node -e 'process.stdout.write(JSON.stringify({APP_KEY:process.env.APP_KEY,FIREBASE_SERVICE_ACCOUNT:process.env.FIREBASE_SERVICE_ACCOUNT}))' | npx wrangler secret bulk
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          SUB=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          if ! [[ "$SUB" =~ ^[a-z0-9-]+$ ]]; then echo "::error::見張り役の住所が分からない。Cloudflareの Workers & Pages を一度開いてから、やり直してください。"; exit 1; fi
+          echo "url=https://kataribe-souba.$SUB.workers.dev" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
@@ -68,6 +62,26 @@ jobs:
           export APP_KEY=$(node tools/derive.mjs app) KEYSTORE_PASS=$(node tools/derive.mjs signing) KEYSTORE_FILE=$RUNNER_TEMP/signing.p12
           cd android && gradle --no-daemon :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/resonance-tsuchiman-$BUILD_NO.apk"
+
+      # 組み立てが済んでから、見張り役と新しいAPKを一緒に置く。失敗したときは、前の版がそのまま配られ続ける
+      - name: 見張り役と新しいAPKをCloudflareに置く
+        working-directory: watcher
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WRANGLER_SEND_METRICS: "false"
+          URL: ${{ steps.watcher.outputs.url }}
+          NO: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/resonance-tsuchiman-$NO.apk"; SIZE=$(stat -c %s "$APK")
+          if [ "$SIZE" -gt 26214400 ]; then echo "::error::APKが25MBを超えた。Cloudflareの無料の範囲に置けない。"; exit 1; fi
+          cp "$APK" "update/app-$NO.apk"
+          npx wrangler deploy --var "APP_CODE:$NO" --var "APP_SIZE:$SIZE" --var "APP_SHA256:$(sha256sum "$APK" | cut -d' ' -f1)" 2>&1 | tee /tmp/deploy.log
+          grep -qF "$URL" /tmp/deploy.log || { echo "::error::見張り役の住所が、アプリに入れたものと違う。"; exit 1; }
+          APP_KEY=$(node ../tools/derive.mjs app); echo "::add-mask::$APP_KEY"
+          APP_KEY="$APP_KEY" node -e 'process.stdout.write(JSON.stringify({APP_KEY:process.env.APP_KEY,FIREBASE_SERVICE_ACCOUNT:process.env.FIREBASE_SERVICE_ACCOUNT}))' | npx wrangler secret bulk
 
       - name: Releasesに出す
         env:

@@ -19,16 +19,21 @@ final class Api {
     private static final ExecutorService LINE = Executors.newSingleThreadExecutor();
     private Api() {}
 
+    static HttpURLConnection open(String method, String path) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(BuildConfig.SERVER + path).openConnection();
+        h.setRequestMethod(method);
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(40000);
+        h.setInstanceFollowRedirects(false);
+        h.setRequestProperty("Authorization", "Bearer " + BuildConfig.KEY);
+        return h;
+    }
+
     static void call(String method, String path, String body, Done done) {
         LINE.execute(() -> {
             HttpURLConnection h = null;
             try {
-                h = (HttpURLConnection) new URL(BuildConfig.SERVER + path).openConnection();
-                h.setRequestMethod(method);
-                h.setConnectTimeout(15000);
-                h.setReadTimeout(40000);
-                h.setInstanceFollowRedirects(false);
-                h.setRequestProperty("Authorization", "Bearer " + BuildConfig.KEY);
+                h = open(method, path);
                 if (!method.equals("GET")) {
                     h.setDoOutput(true);
                     h.setRequestProperty("Content-Type", "application/json");

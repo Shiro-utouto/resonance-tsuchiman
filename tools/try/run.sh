@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -uo pipefail
+T=$RUNNER_TEMP/try; KEY=$(cat "$T/key"); ROOT=$PWD; mkdir -p shots; BAD=0
+PKG=app.kataribe.souba; export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+ok() { echo "OK   $1"; }; ng() { echo "::error::NG $1"; BAD=1; adb exec-out screencap -p > "shots/ng-$RANDOM.png"; }
+want() { local n=$1; shift; if "$@"; then ok "$n"; else ng "$n"; fi; }
+ui() { python3 "$ROOT/tools/try/ui.py" "$@"; }
+shot() { adb exec-out screencap -p > "shots/$1.png"; }
+ver() { adb shell dumpsys package $PKG | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
+note() { for _ in $(seq 1 "${2:-30}"); do adb shell dumpsys notification --noredact | grep -qF "$1" && return 0; sleep 2; done; return 1; }
+api() { curl -sS -X "$1" -H "authorization: Bearer $KEY" ${3:+--data "$3"} "http://127.0.0.1:8787$2"; }
+
+node tools/try/trade.mjs & 
+cd watcher; npm ci --silent
+node -e 'const e=process.env;require("fs").writeFileSync(".dev.vars","APP_KEY="+process.argv[1]+"\nTRADE_URL=http://127.0.0.1:8790/\nFIREBASE_SERVICE_ACCOUNT="+JSON.stringify(JSON.stringify(JSON.parse(e.FIREBASE_SERVICE_ACCOUNT)))+"\n")' "$KEY"
+serve() { # serve 版 → その版を配る見張り役を立て直す
+  if [ -f "$T/pid" ]; then kill -- -"$(cat "$T/pid")" 2>/dev/null; sleep 3; fi
+  rm -f update/*.apk; cp "$T/$1.apk" "update/app-$1.apk"
+  local sum; sum=$(sha256sum "$T/$1.apk" | cut -d' ' -f1)
+  setsid npx wrangler dev --ip 0.0.0.0 --port 8787 --test-scheduled --var "APP_CODE:$1" --var "APP_SIZE:$(stat -c %s "$T/$1.apk")" --var "APP_SHA256:${2:-$sum}" > "$T/dev.log" 2>&1 & echo $! > "$T/pid"
+  for _ in $(seq 1 40); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 1; done
+}
+serve 100
+adb start-server
+emulator -avd k9 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$T/emu.log" 2>&1 &
+timeout 300 adb wait-for-device; for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+adb shell input keyevent 82; adb shell settings put global window_animation_scale 0; sleep 8
+echo "WebView: $(adb shell dumpsys webviewupdate | grep -m1 -i 'current webview')"
+
+adb install "$T/100.apk"; adb shell am start -n $PKG/.MainActivity; sleep 6
+want "起動" ui wait 相場の見張り 60; shot 1-list
+want "端末が通知先に登録された" bash -c 'for i in $(seq 1 30); do curl -sS -H "authorization: Bearer '"$KEY"'" http://127.0.0.1:8787/state | grep -q "\"device\":true" && exit 0; sleep 2; done; exit 1'
+ui tap 設定 && sleep 2; want "最新の版だと分かる" ui wait いちばん新しい; shot 2-latest
+
+# 見張りを足し、アプリを閉じたまま、目標に届いた通知が来るか
+adb shell input keyevent 3
+api PUT /watches '{"watches":[{"id":1,"i":"84700003","s":"83000006","sd":"sell","op":"ge","t":2400,"on":1}]}' | cut -c1-120; echo
+curl -s "http://127.0.0.1:8790/set?p=2450" > /dev/null
+adb shell am kill $PKG; sleep 2; echo "閉じたあとのプロセス: [$(adb shell pidof $PKG)]"
+curl -s "http://127.0.0.1:8787/__scheduled?cron=1-59/5+*+*+*+*"; echo
+want "アプリを閉じていても、目標に届いた通知が来る" note "2,450"
+adb shell cmd statusbar expand-notifications; sleep 3; shot 3-hit; adb shell cmd statusbar collapse
+
+# 新しい版: 知らせ → 落とす → 許可 → 確認画面 → 入れ替え
+serve 101; curl -s "http://127.0.0.1:8787/__scheduled?cron=1-59/5+*+*+*+*"; echo
+want "新しい版の知らせが来る" note "新しい版 0.101 がある"
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 4
+want "自動で見つけて落とす" ui wait "0.101 が届いた" 60; shot 4-ready
+ui tap 新しい版に入れ替える; sleep 4; shot 5-permit; ui dump | head -12
+want "許可の画面が開く" bash -c 'adb shell dumpsys activity activities | grep -m3 -iE "mResumedActivity|ResumedActivity" | grep -qi settings'
+adb shell appops get $PKG REQUEST_INSTALL_PACKAGES
+ui tap "Allow from this source" 15; sleep 2; adb shell input keyevent 4; sleep 5; shot 6-ask; ui dump | head -12
+if ! ui wait CANCEL 10; then ui tap 新しい版に入れ替える 5; sleep 5; fi
+want "取りやめると、入れ替わらない" bash -c "python3 $ROOT/tools/try/ui.py tap CANCEL 15 && sleep 3 && python3 $ROOT/tools/try/ui.py wait 取りやめ 15"; shot 7-cancel
+want "版はまだ100" test "$(ver)" = 100
+ui tap 新しい版に入れ替える; sleep 4; shot 8-ask; ui tap INSTALL 15 || ui tap UPDATE 5
+for _ in $(seq 1 30); do [ "$(ver)" = 101 ] && break; sleep 2; done
+want "版が101に変わった" test "$(ver)" = 101
+want "入れ替わった知らせが来る" note "0.101 に入れ替わった"
+adb shell am start -n $PKG/.MainActivity; sleep 5
+want "見張りが残っている" ui wait マラカイト 30; shot 9-after
+want "記録も残っている" bash -c "python3 $ROOT/tools/try/ui.py tap お知らせ && python3 $ROOT/tools/try/ui.py wait 2,450 15"
+
+# だめなものは入れない: 署名違い、中身が欠けたもの
+serve 102; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 5; ui tap 設定
+want "署名違いは断る" ui wait 署名の違う 60; shot 10-wrong
+serve 102 "$(printf '0%.0s' $(seq 1 64))"; ui tap 新しい版を探す
+want "中身が違えば捨てる" ui wait 欠けていた 60
+want "ボタンは出ない" ui none 新しい版に入れ替える
+want "版は101のまま" test "$(ver)" = 101
+adb logcat -d | grep -E "AndroidRuntime|chromium.*(Error|SyntaxError)" | head -20
+kill -- -"$(cat "$T/pid")" 2>/dev/null; rm -f .dev.vars; adb emu kill > /dev/null 2>&1
+exit $BAD
