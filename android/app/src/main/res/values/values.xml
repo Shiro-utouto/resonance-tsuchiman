@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">レゾナンス通知マン</string>
+    <color name="night">#140E11</color>
+    <color name="blood">#8A1C26</color>
+    <style name="Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@color/night</item>
+        <item name="android:navigationBarColor">#0E090B</item>
+        <item name="android:colorAccent">@color/blood</item>
+    </style>
+</resources>

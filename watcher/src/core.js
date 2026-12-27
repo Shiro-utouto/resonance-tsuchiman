@@ -1,0 +1,114 @@
+import { compact, evaluate, mergeWatches, priceOf, READ_GAP } from "./logic.js";
+import { Fcm } from "./fcm.js";
+
+const REFUSED = [401, 403, 429, 451];   // 断られたら、Kenが押し直すまで読みに行かない
+const QUIET_FAILS = 12;                 // 1時間続けて読めなければ、1回だけ知らせる
+
+export class Core {
+  // store: get/put、fetcher: fetch、clock: 今の秒
+  constructor(store, env, fetcher, clock) {
+    Object.assign(this, { store, env, fetch: fetcher, clock });
+    this.fcm = new Fcm(env.FIREBASE_SERVICE_ACCOUNT, fetcher);
+  }
+
+  get = async (k, d) => (await this.store.get(k)) ?? d;
+
+  // 5分ごとに呼ばれる
+  async tick() {
+    const now = this.clock(), st = await this.get("status", {});
+    if (st.refused || now - (st.tried ?? 0) < READ_GAP) return "skip";
+    const watches = await this.get("watches", []);
+    if (!watches.some((w) => w.on)) return "idle";   // 見張るものがなければ読まない
+    return this.read(now, st);
+  }
+
+  async read(now, st) {
+    await this.store.put("status", { ...st, tried: now });   // 読む前に時刻を残し、途中で落ちても間隔を守る
+    let why;
+    try {
+      const r = await this.fetch(this.env.TRADE_URL, { headers: { accept: "application/json", "user-agent": "kataribe-souba/1.0 (personal price alert; 1 read per 5 min)" }, redirect: "manual", signal: AbortSignal.timeout(20000) });
+      if (!r.ok) why = `http ${r.status}`;
+      if (REFUSED.includes(r.status)) {
+        await this.store.put("status", { ...st, tried: now, refused: r.status, why });
+        await this.push({ kind: "trouble", why: "refused" }, now);
+        return "refused";
+      }
+      if (r.ok) {
+        const prices = compact(await r.json(), now);
+        await this.store.put("prices", prices);
+        await this.store.put("status", { tried: now, read: now, fails: 0 });
+        await this.check(prices, now);
+        return "read";
+      }
+      await r.body?.cancel?.();
+    } catch (e) { why = e?.message === "empty" ? "empty" : "unreadable"; }
+    const fails = (st.fails ?? 0) + 1;
+    await this.store.put("status", { ...st, tried: now, fails, why });
+    if (fails === QUIET_FAILS) await this.push({ kind: "trouble", why: "failing" }, now);
+    return "failed";
+  }
+
+  async check(prices, now) {
+    const { hits, watches } = evaluate(await this.get("watches", []), prices, now);
+    const sent = [];
+    for (const h of hits) {
+      const r = await this.push({ kind: "hit", id: h.id, i: h.i, s: h.s, sd: h.sd, op: h.op, t: h.t, v: h.v, at: now }, now);
+      if (r !== "sent") continue;    // 送れなければ印をつけず、次の回にもう一度試す
+      watches.find((w) => w.id === h.id).hit = 1;
+      sent.push({ ...h, at: now });
+    }
+    await this.store.put("watches", watches);
+    if (sent.length) await this.store.put("log", [...sent, ...(await this.get("log", []))].slice(0, 50));
+  }
+
+  async push(data, now) {
+    const r = await this.fcm.send(await this.get("token"), Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])), now);
+    if (r === "gone") await this.store.put("token", "");
+    await this.store.put("lastPush", { r, at: now });
+    return r;
+  }
+
+  // アプリからの操作。鍵の確認は index.js で済んでいる
+  async api(method, path, body) {
+    const now = this.clock(), key = `${method} ${path}`;
+    if (key === "GET /state") return [200, await this.state(now)];
+    if (key === "GET /prices") {
+      const st = await this.get("status", {});
+      // まだ一度も読んでいない、または見張りがなく古いときだけ読む。間隔の下限は同じ
+      if (!st.refused && now - (st.read ?? 0) > 900 && now - (st.tried ?? 0) >= READ_GAP) await this.read(now, st);
+      return [200, { prices: await this.get("prices", null), status: await this.get("status", {}) }];
+    }
+    if (key === "PUT /watches") {
+      const w = mergeWatches(body?.watches, await this.get("watches", []));
+      if (!w) return [400, { error: "bad watches" }];
+      await this.store.put("watches", w);
+      const st = await this.get("status", {}), prices = await this.get("prices", null);
+      if (prices && now - (st.read ?? 0) < 900) await this.check(prices, now);   // もう届いているなら、すぐ知らせる
+      return [200, await this.state(now)];
+    }
+    if (key === "PUT /token") {
+      if (typeof body?.token !== "string" || body.token.length < 20 || body.token.length > 4096) return [400, { error: "bad token" }];
+      await this.store.put("token", body.token);
+      return [200, { ok: true }];
+    }
+    if (key === "POST /test") return [200, { result: await this.push({ kind: "test" }, now) }];
+    if (key === "POST /retry") {
+      const { refused, why, ...st } = await this.get("status", {});
+      await this.store.put("status", st);
+      if (now - (st.tried ?? 0) >= READ_GAP) await this.read(now, st);
+      return [200, await this.state(now)];
+    }
+    return [404, { error: "not found" }];
+  }
+
+  async state(now) {
+    const prices = await this.get("prices", null);
+    return {
+      watches: (await this.get("watches", [])).map((w) => ({ ...w, p: priceOf(prices, w, now) })),
+      log: await this.get("log", []),
+      status: await this.get("status", {}),
+      device: Boolean(await this.get("token")),
+      now,
+    };
+  }
+}

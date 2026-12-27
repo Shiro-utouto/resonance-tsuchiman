@@ -1,0 +1,37 @@
+plugins {
+    id "com.android.application"
+    id "com.google.gms.google-services"
+}
+def env = { k -> System.getenv(k) ?: "" }
+android {
+    namespace "app.kataribe.souba"
+    compileSdk 35
+    defaultConfig {
+        applicationId "app.kataribe.souba"
+        minSdk 26            // Android 8 以上
+        targetSdk 35
+        versionCode Integer.parseInt(env("BUILD_NO") ?: "1")
+        versionName "0." + (env("BUILD_NO") ?: "1")
+        // 見張り役の住所と鍵は、組み立てのときだけ渡す。ソースには書かない
+        buildConfigField "String", "SERVER", "\"${env('SERVER_URL')}\""
+        buildConfigField "String", "KEY", "\"${env('APP_KEY')}\""
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            if (env("KEYSTORE_FILE")) {
+                storeFile file(env("KEYSTORE_FILE"))
+                storePassword env("KEYSTORE_PASS")
+                keyAlias "souba"
+                keyPassword env("KEYSTORE_PASS")
+            }
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress "wav", "woff2" }
+}
+dependencies {
+    implementation platform("com.google.firebase:firebase-bom:33.7.0")
+    implementation "com.google.firebase:firebase-messaging"
+}

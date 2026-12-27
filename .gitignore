@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+.dev.vars*
+build/
+.gradle/
+local.properties
+google-services.json
+*.jks
+*.p12
+*.apk
+*service-account*.json
+*firebase-adminsdk*.json

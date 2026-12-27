@@ -1,0 +1,90 @@
+package app.kataribe.souba;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import java.text.NumberFormat;
+import java.util.Locale;
+import java.util.Map;
+
+/** 届いた知らせを通知として出す。商品、駅、値段を先に書き、語り手のひとことは最後に添える。 */
+final class Notify {
+    private static final String[] SOUNDS = {"bell", "box", "glass", "none"};
+    private static final String[] LABELS = {"朽ちた鐘", "壊れかけのオルゴール", "ひび割れた硝子", "音なし"};
+    private static final String[] TALES = {
+        "こうして値札は、約束の数を指しました。", "鐘が鳴り、物語はここで動きます。", "さあ、この頁はあなたの番です。",
+        "霧が晴れると、待ちわびた数がありました。", "欠けた月だけが、その数を先に見ていました。"};
+    private Notify() {}
+
+    static Uri sound(Context c, String name) { return Uri.parse("android.resource://" + c.getPackageName() + "/raw/" + name); }
+
+    // Android 8 からは音と振動が通知の種類ごとに決まるので、組み合わせの数だけ用意する
+    static void channels(Context c) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        for (int k = 0; k < SOUNDS.length; k++) for (int v = 0; v < 2; v++) {
+            NotificationChannel ch = new NotificationChannel(SOUNDS[k] + v, LABELS[k] + (v == 1 ? "＋振動" : ""), NotificationManager.IMPORTANCE_HIGH);
+            ch.setSound(SOUNDS[k].equals("none") ? null : sound(c, SOUNDS[k]), SOUNDS[k].equals("none") ? null : a);
+            ch.enableVibration(v == 1);
+            if (v == 1) ch.setVibrationPattern(new long[]{0, 90, 60, 160});
+            m.createNotificationChannel(ch);
+        }
+        NotificationChannel q = new NotificationChannel("quiet", "静かな時間", NotificationManager.IMPORTANCE_LOW);
+        q.setSound(null, null);
+        q.enableVibration(false);
+        m.createNotificationChannel(q);
+    }
+
+    static void show(Context c, Map<String, String> d) {
+        String kind = String.valueOf(d.get("kind")), title, text;
+        boolean hit = kind.equals("hit");
+        if (hit) {
+            title = Names.item(c, d.get("i")) + "が " + num(d.get("v"));
+            text = Names.station(c, d.get("s")) + "で" + ("buy".equals(d.get("sd")) ? "買う" : "売る") + "値段／目標 " + num(d.get("t")) + " " + ("ge".equals(d.get("op")) ? "以上" : "以下") + "に到達";
+        } else if (kind.equals("trouble")) {
+            title = "相場を読めていない";
+            text = "refused".equals(d.get("why")) ? "相場チェッカーに断られたので、見張りを止めた。アプリを開いて確かめてほしい。" : "1時間続けて値段を読めていない。自動でまた試す。";
+        } else if (kind.equals("test")) {
+            title = "試しの通知";
+            text = "見張り役からこの端末まで届いた。";
+        } else return;
+
+        var s = Settings.read(c);
+        boolean quiet = Settings.quietNow(c) && !kind.equals("test");
+        String snd = s.optString("snd", "bell"), channel = "none0";
+        for (String x : SOUNDS) if (x.equals(snd)) channel = snd + (s.optBoolean("vib", true) ? 1 : 0);
+        String tale = s.optBoolean("tale", true) && !kind.equals("trouble") ? "\n" + TALES[(int) (System.currentTimeMillis() / 60000 % TALES.length)] : "";
+        int id = hit ? ("w" + d.get("id")).hashCode() : kind.hashCode();
+        PendingIntent open = PendingIntent.getActivity(c, id, new Intent(c, MainActivity.class).putExtra("tab", hit ? "log" : "list").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, quiet ? "quiet" : channel)
+            .setSmallIcon(R.drawable.ic_hat).setLargeIcon(face(c)).setColor(0xFF8A1C26)
+            .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text + tale))
+            .setCategory(Notification.CATEGORY_EVENT).setShowWhen(true).setAutoCancel(true).setContentIntent(open).build();
+        c.getSystemService(NotificationManager.class).notify(id, n);
+    }
+
+    private static String num(String v) {
+        try { return NumberFormat.getNumberInstance(Locale.JAPAN).format(Double.parseDouble(v)); } catch (RuntimeException e) { return String.valueOf(v); }
+    }
+
+    private static Bitmap face(Context c) {
+        Bitmap b = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888);
+        Canvas v = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF8A1C26);
+        v.drawCircle(72, 72, 72, p);
+        Drawable d = c.getDrawable(R.drawable.ic_front);
+        d.setBounds(-24, -24, 168, 168);
+        d.draw(v);
+        return b;
+    }
+}

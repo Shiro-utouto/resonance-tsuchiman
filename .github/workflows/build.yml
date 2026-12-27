@@ -1,0 +1,76 @@
+# 見張り役をCloudflareに置き、その住所を入れたAPKを組み立てて、Releasesに出す。
+# 鍵はすべて GitHub の Secrets から受け取る。このファイルにもソースにも書かない。
+name: 組み立て
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 必要な鍵がそろっているか確かめる
+        env:
+          A: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          B: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: bash tools/check_secrets.sh
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - name: 見張り役を確かめる
+        working-directory: watcher
+        run: npm ci && npm test
+
+      - name: 見張り役をCloudflareに置く
+        id: watcher
+        working-directory: watcher
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          npx wrangler deploy 2>&1 | tee /tmp/deploy.log
+          URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1 || true)
+          if [ -z "$URL" ]; then echo "::error::見張り役の住所が分からない。Cloudflareの Workers & Pages を一度開いてから、やり直してください。"; exit 1; fi
+          APP_KEY=$(node ../tools/derive.mjs app); echo "::add-mask::$APP_KEY"
+          APP_KEY="$APP_KEY" node -e 'process.stdout.write(JSON.stringify({APP_KEY:process.env.APP_KEY,FIREBASE_SERVICE_ACCOUNT:process.env.FIREBASE_SERVICE_ACCOUNT}))' | npx wrangler secret bulk
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+
+      - name: アプリの署名を用意する
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: bash tools/signing.sh
+
+      - name: APKを組み立てる
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          SERVER_URL: ${{ steps.watcher.outputs.url }}
+          BUILD_NO: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          export APP_KEY=$(node tools/derive.mjs app) KEYSTORE_PASS=$(node tools/derive.mjs signing) KEYSTORE_FILE=$RUNNER_TEMP/signing.p12
+          cd android && gradle --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/resonance-tsuchiman-$BUILD_NO.apk"
+
+      - name: Releasesに出す
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO: ${{ github.run_number }}
+        run: gh release create "build-$NO" "$RUNNER_TEMP/resonance-tsuchiman-$NO.apk" --title "レゾナンス通知マン 0.$NO" --notes "K9で下のAPKを開いて入れる。"
