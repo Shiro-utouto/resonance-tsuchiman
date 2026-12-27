@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -uo pipefail
-T=$RUNNER_TEMP/try; KEY=$(cat "$T/key"); ROOT=$PWD; mkdir -p shots; BAD=0
+T=$RUNNER_TEMP/try; KEY=$(cat "$T/key"); ROOT=$PWD; SH=$ROOT/shots; mkdir -p "$SH"; BAD=0
+export ANDROID_AVD_HOME=$HOME/.android/avd
 PKG=app.kataribe.souba; export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-ok() { echo "OK   $1"; }; ng() { echo "::error::NG $1"; BAD=1; adb exec-out screencap -p > "shots/ng-$RANDOM.png"; }
+ok() { echo "OK   $1"; }; ng() { echo "::error::NG $1"; BAD=1; adb exec-out screencap -p > "$SH/ng-$RANDOM.png"; }
 want() { local n=$1; shift; if "$@"; then ok "$n"; else ng "$n"; fi; }
 ui() { python3 "$ROOT/tools/try/ui.py" "$@"; }
-shot() { adb exec-out screencap -p > "shots/$1.png"; }
+shot() { adb exec-out screencap -p > "$SH/$1.png"; }
 ver() { adb shell dumpsys package $PKG | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
 note() { for _ in $(seq 1 "${2:-30}"); do adb shell dumpsys notification --noredact | grep -qF "$1" && return 0; sleep 2; done; return 1; }
 api() { curl -sS -X "$1" -H "authorization: Bearer $KEY" ${3:+--data "$3"} "http://127.0.0.1:8787$2"; }
 
-node tools/try/trade.mjs & 
+node tools/try/trade.mjs > /dev/null 2>&1 & TRADE=$!
 cd watcher; npm ci --silent
 node -e 'const e=process.env;require("fs").writeFileSync(".dev.vars","APP_KEY="+process.argv[1]+"\nTRADE_URL=http://127.0.0.1:8790/\nFIREBASE_SERVICE_ACCOUNT="+JSON.stringify(JSON.stringify(JSON.parse(e.FIREBASE_SERVICE_ACCOUNT)))+"\n")' "$KEY"
 serve() { # serve 版 → その版を配る見張り役を立て直す
@@ -23,7 +24,8 @@ serve() { # serve 版 → その版を配る見張り役を立て直す
 serve 100
 adb start-server
 emulator -avd k9 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$T/emu.log" 2>&1 &
-timeout 300 adb wait-for-device; for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+timeout 120 adb wait-for-device || { echo "::error::仮の端末が立ち上がらない"; tail -30 "$T/emu.log"; kill $TRADE; kill -- -"$(cat "$T/pid")"; pkill -f "emulator.*k9"; exit 1; }
+for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb shell input keyevent 82; adb shell settings put global window_animation_scale 0; sleep 8
 echo "WebView: $(adb shell dumpsys webviewupdate | grep -m1 -i 'current webview')"
 
@@ -69,5 +71,5 @@ want "中身が違えば捨てる" ui wait 欠けていた 60
 want "ボタンは出ない" ui none 新しい版に入れ替える
 want "版は101のまま" test "$(ver)" = 101
 adb logcat -d | grep -E "AndroidRuntime|chromium.*(Error|SyntaxError)" | head -20
-kill -- -"$(cat "$T/pid")" 2>/dev/null; rm -f .dev.vars; adb emu kill > /dev/null 2>&1
+kill -- -"$(cat "$T/pid")" 2>/dev/null; rm -f .dev.vars; adb emu kill > /dev/null 2>&1; kill $TRADE; sleep 3; pkill -f qemu-system
 exit $BAD

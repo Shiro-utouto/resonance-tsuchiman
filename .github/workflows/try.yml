@@ -8,7 +8,7 @@ permissions:
 jobs:
   try:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -17,7 +17,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - name: 試すためのAPKを4つ組み立てる
+      - name: 試すためのAPKを3つ組み立てる
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: bash tools/try/build.sh
@@ -28,11 +28,13 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           SM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
           "$SM" --install emulator platform-tools "system-images;android-28;google_apis;x86_64" < /dev/null | tail -3
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$(dirname "$SM")/avdmanager" create avd -n k9 -k "system-images;android-28;google_apis;x86_64" -d pixel_2 --force
       - name: 試す
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           WRANGLER_SEND_METRICS: "false"
+        timeout-minutes: 15
         run: bash tools/try/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
