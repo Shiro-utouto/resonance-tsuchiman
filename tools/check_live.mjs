@@ -9,6 +9,9 @@ console.log("状態:", s1, "見張り", st?.watches?.length, "件、端末の登
 const [s2, p] = await call("/prices", key);
 const rows = JSON.stringify(p?.prices ?? null);
 console.log("値段:", s2, "読み取りの状態", JSON.stringify(p?.status), "データ", rows.length, "文字");
+const at0 = p?.status?.read, c = {};
+for (const side of Object.values(p?.prices ?? {})) for (const st of Object.values(side)) for (const [, ti] of Object.values(st)) c[ti] = (c[ti] ?? 0) + 1;
+console.log("値の古さ（読んだ時点で何分前:件数）", Object.keys(c).sort((a, b) => b - a).slice(0, 12).map((t) => `${Math.round((at0 - t) / 60)}:${c[t]}`).join(" "));
 // Firebaseの鍵で送信の権限があるか。validate_only と存在しない宛先なので、どこにも届かない
 const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT), now = Math.floor(Date.now() / 1000), b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const head = `${b({ alg: "RS256", typ: "JWT" })}.${b({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 600 })}`;
