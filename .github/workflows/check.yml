@@ -1,0 +1,26 @@
+# 置いた見張り役と、組み立てたAPKを確かめる。鍵は表示しない。端末には何も送らない。
+name: 確かめる
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: 見張り役が相場を読めるか
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SERVER_URL: https://kataribe-souba.ninten2017.workers.dev
+        run: node tools/check_live.mjs
+      - name: APKの署名と対応するAndroid
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern '*.apk' --output /tmp/app.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose /tmp/app.apk | head -8
+          "$BT/aapt2" dump badging /tmp/app.apk | grep -E "^(package|sdkVersion|minSdk|targetSdk|uses-permission|launchable)"
