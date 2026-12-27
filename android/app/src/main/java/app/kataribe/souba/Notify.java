@@ -7,11 +7,15 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.drawable.Drawable;
+import android.graphics.Shader;
 import android.media.AudioAttributes;
 import android.net.Uri;
+import java.io.IOException;
+import java.io.InputStream;
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.Map;
@@ -85,15 +89,17 @@ final class Notify {
         try { return NumberFormat.getNumberInstance(Locale.JAPAN).format(Double.parseDouble(v)); } catch (RuntimeException e) { return String.valueOf(v); }
     }
 
+    /** 語り手の顔。画面と同じ絵を丸く抜く。 */
     private static Bitmap face(Context c) {
-        Bitmap b = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888);
-        Canvas v = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF8A1C26);
-        v.drawCircle(72, 72, 72, p);
-        Drawable d = c.getDrawable(R.drawable.ic_front);
-        d.setBounds(-24, -24, 168, 168);
-        d.draw(v);
-        return b;
+        try (InputStream in = c.getAssets().open("art/face.webp")) {
+            Bitmap a = BitmapFactory.decodeStream(in);
+            if (a == null) return null;
+            Bitmap b = Bitmap.createBitmap(a.getWidth(), a.getHeight(), Bitmap.Config.ARGB_8888);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new BitmapShader(a, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            float r = a.getWidth() / 2f;
+            new Canvas(b).drawCircle(r, r, r, p);
+            return b;
+        } catch (IOException e) { return null; }
     }
 }

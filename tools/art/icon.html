@@ -1,0 +1,7 @@
+<!DOCTYPE html><meta charset="utf-8"><title>アイコン</title><body style="margin:0;background:#000"><script>
+// 語り手の絵から、通知の顔（face）と、アプリのアイコンの前景（icon、108dpいっぱい）を切り出す。先に hero.html を描いておく
+const i=new Image();i.onload=()=>{for(const[name,N,S,X,Y,b]of[['face',192,800,480,30,1.55],['icon',432,1190,300,-130,1.45]]){const c=document.createElement('canvas');c.width=c.height=N;document.body.append(c);const x=c.getContext('2d'),k=N/S;x.fillStyle='#120b0b';x.fillRect(0,0,N,N);x.imageSmoothingQuality='high';
+ x.filter='brightness('+b+') contrast(1.06)';x.drawImage(i,-X*k,-Y*k,i.width*k,i.height*k);x.filter='none';
+ const r=(i.width-X)*k,t=-Y*k;for(const g of[x.createLinearGradient(r-26,0,r,0),x.createLinearGradient(0,t+26,0,t)]){if(name==='face')break;g.addColorStop(0,'#120b0b00');g.addColorStop(1,'#120b0b');x.fillStyle=g;x.fillRect(0,0,N,N)}
+ const u=Uint8Array.from(atob(c.toDataURL('image/webp',.92).split(',')[1]),k=>k.charCodeAt(0)),o=new XMLHttpRequest();o.open('POST','/save?name='+name+'.webp',false);o.send(u)}};i.src='/art/hero.webp';
+</script>

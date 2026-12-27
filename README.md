@@ -4,7 +4,7 @@
 
 - `watcher/` 見張り役。Cloudflareで5分ごとに相場を読み、目標に届いたらFirebaseで知らせる
 - `android/` K9用アプリ。画面は `app/src/main/assets/index.html`
-- `tools/` 組み立ての手伝いと、通知音の合成
+- `tools/` 組み立ての手伝いと、通知音の合成。`tools/preview/` は試し版、`tools/art/` は挿絵
 - `.github/workflows/build.yml` 「組み立て」を押すと、見張り役の設置からAPK作りまで行う
 
 ## データの出どころ
@@ -28,11 +28,15 @@
 - `watcher/src/`：`index.js` 入口と鍵の確認、`core.js` 見張りと通知とアプリからの操作、`logic.js` 値段の判定、`fcm.js` Firebaseへの送信
 - `android/app/src/main/java/app/kataribe/souba/`：`MainActivity` 画面と端末のつなぎ、`Api` 見張り役との通信、`Notify` 通知、`Update`・`UpdateReceiver` 自動更新、`Quiet` 静かな時間（端末の時計の時間帯）
 - 画面は `assets/index.html` 1枚で、端末の機能は `window.Native` から呼ぶ。Android 9 の古い WebView でも動く書き方にする（`?.` や `??` は使わない）
+- 絵は `assets/art/`。挿絵、板、羊皮紙、赤いボタン、語り手の顔は `tools/art/` の自作のシェーダーで描いたもので、外の素材は使っていない
+- 見た目の決まり：地は暗い革の板と金の細い枠。羊皮紙は語り手の言葉と誓いの文だけ、赤いボタンは画面の主な操作だけに使う。炎が揺れるのは目標に届いた見張りだけ（重くなるため）
 - 外の文字を増やすときは `assets/fonts/fonts.css` の範囲にあるか確かめる（書体は使う字だけに絞ってある）
 - 自動更新：アプリは開いたとき（30分に1回まで）と設定の「新しい版を探す」で `/update` を見て、`/update/apk` を落とす。大きさ、SHA-256、アプリ名、版の番号、署名を確かめてから、端末の確認画面を出す。どちらの住所もアプリの鍵がないと 401 になる
 
 ### 試し方
 
+- 試し版（手元のエミュレーター用。鍵はいらない）：`node tools/preview/server.mjs` を動かし、`tools/preview/build.sh` でAPKを作って入れる。別のアプリ `app.kataribe.souba.dev` として入り、作った値段だけで動くので、本番にもK9の通知先にも触れない。`tools/preview/flow.mjs` でひと通りの操作を確かめる。Firebaseの通知は試せない
+- 挿絵の描き直し：`node tools/art/serve.mjs` を動かし、`tools/art/draw.sh hero 控え.png`（ほかに `parts`、`icon`）。`icon` でできる `assets/art/icon.webp` は `res/drawable-nodpi/ic_face.webp` に移す
 - 見張り役：`cd watcher && npm ci && npm test`
 - 仮の端末（GitHub Actions の「仮の端末で試す」）：Android 9 で、起動、アプリを閉じたままの通知、更新、取りやめ、署名違いと欠けたファイルの拒否を試す。組み立て機の中だけで動き、本番の見張り役とKenの端末には触れない。15分ほどかかる
 - 本番（「確かめる」）：見張り役が相場を読めるか、版の配布、署名を見る。端末には何も送らない
@@ -56,5 +60,7 @@
 ### まだ確かめていないこと
 
 - K9の実機での動き全部（通知、見た目、省電力で止められないか、更新の確認画面）
+- 新しい見た目の、K9と Android 9 の古い WebView での表示と滑らかさ。エミュレーター（Android 16）で見張り50件を送ると、前の画面が毎秒39〜46コマ、新しい画面が30〜33コマだった
+- 新しい見た目を入れた本番用の組み立て。手元に鍵がないので、試し版しか組み立てていない
 - 「買う値段」「売る値段」がゲームの画面と合うか。Kenがあとで見比べる
 - 値の古さ。読んだ時点で駅によって3〜53分前の値だった。その間にゲームで変わったかは分からない

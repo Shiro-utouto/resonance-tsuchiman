@@ -5,6 +5,6 @@
         <item name="android:colorAccent">@color/blood</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
         <item name="android:statusBarColor">@color/night</item>
-        <item name="android:navigationBarColor">#0E090B</item>
+        <item name="android:navigationBarColor">#080506</item>
     </style>
 </resources>

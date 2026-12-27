@@ -1,6 +1,7 @@
 package app.kataribe.souba;
 
 import android.content.Context;
+import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -56,6 +57,7 @@ final class Api {
 
     /** 開くたびに登録し直す。登録が切れていても、アプリを開けば直る。 */
     static void register(Context c) {
+        if (FirebaseApp.getApps(c).isEmpty()) return;   // 試し版には Firebase がない
         FirebaseMessaging.getInstance().getToken().addOnSuccessListener(Api::sendToken);
     }
 }

@@ -1,0 +1,135 @@
+<!DOCTYPE html><meta charset="utf-8"><title>語り手</title><style>body{margin:0;background:#000}canvas{display:block}</style><body><script src="lib.js"></script>
+<script>
+const W=1290,H=1230;
+// 影絵：R=遠くの駅と木、G=手前の木と茨、B=窓あかり
+const s=document.createElement('canvas');s.width=W;s.height=H;const x=s.getContext('2d');x.globalCompositeOperation='lighter';x.fillStyle='#000';x.fillRect(0,0,W,H);
+let sd=7;const rn=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+function tree(px,py,a,len,w,col,dep){x.strokeStyle=col;x.lineCap='round';let nx=px,ny=py;const n=7;for(let i=0;i<n;i++){a+=(rn()-.5)*.42;const qx=nx+Math.cos(a)*len/n,qy=ny+Math.sin(a)*len/n;x.lineWidth=Math.max(.8,w*(1-i/n*.38));x.beginPath();x.moveTo(nx,ny);x.lineTo(qx,qy);x.stroke();nx=qx;ny=qy;
+ if(dep>1&&i>1&&rn()<.55)tree(nx,ny,a+(rn()<.5?-1:1)*(.5+rn()*.7),len*.5,w*.42,col,dep-1)}
+ if(dep>0)for(const k of[-1,1])tree(nx,ny,a+k*(.25+rn()*.45),len*.68,w*.6,col,dep-1)}
+const F='rgb(255,0,0)',G='rgb(0,255,0)',B='rgb(0,0,255)';
+const TH=[];const poly=(c,...p)=>{x.fillStyle=c;x.beginPath();p.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath();x.fill()};
+// 傾いた駅舎（時計塔）
+x.save();x.translate(250,770);x.rotate(-.055);
+poly(F,[-46,0],[-40,-250],[44,-250],[52,0]);poly(F,[-66,-244],[-30,-300],[-8,-420],[2,-470],[14,-418],[36,-300],[70,-244]);poly(F,[-2,-460],[-1,-512],[3,-512],[4,-460]);
+poly(F,[50,0],[48,-116],[74,-150],[232,-132],[262,-92],[262,0]);poly(F,[100,-140],[100,-196],[118,-200],[118,-138]);poly(F,[-46,0],[-48,-74],[-104,-60],[-118,0]);
+for(let i=0;i<9;i++)poly(F,[262+i*17,0],[263+i*17,-34-rn()*14],[266+i*17,-34],[267+i*17,0]);
+x.restore();
+x.save();x.translate(250,770);x.rotate(-.055);x.globalCompositeOperation='source-over';
+x.fillStyle='rgb(0,0,150)';x.beginPath();x.arc(2,-206,25,0,7);x.fill();x.strokeStyle='rgb(255,0,0)';x.lineWidth=3.4;x.beginPath();x.moveTo(2,-206);x.lineTo(-4,-224);x.moveTo(2,-206);x.lineTo(15,-198);x.stroke();
+const win=(a,b,w,h,c)=>{x.fillStyle=c;x.beginPath();x.moveTo(a,b);x.lineTo(a,b-h);x.quadraticCurveTo(a+w/2,b-h-w*.75,a+w,b-h);x.lineTo(a+w,b);x.fill();x.strokeStyle='rgb(255,0,0)';x.lineWidth=2.4;x.beginPath();x.moveTo(a+w/2,b);x.lineTo(a+w/2,b-h-w*.4);x.moveTo(a,b-h*.55);x.lineTo(a+w,b-h*.55);x.stroke()};
+win(-13,-92,30,46,'rgb(0,0,255)');win(84,-46,20,26,'rgb(0,0,210)');win(126,-46,20,26,'rgb(0,0,120)');win(168,-46,20,26,'rgb(0,0,215)');
+x.restore();x.globalCompositeOperation='lighter';
+sd=91;tree(560,800,-1.45,150,13,F,4);sd=23;tree(1180,800,-1.7,190,16,F,4);
+sd=1234;tree(-26,980,-1.32,360,44,G,5);sd=779;tree(1336,640,-1.75,210,26,G,4);
+// 手前の茨
+for(const[y0,amp]of[[1010,34],[1070,40]]){x.strokeStyle=G;x.lineWidth=9;x.beginPath();for(let i=-20;i<470;i+=8){const y=y0+Math.sin(i*.013+amp)*amp+Math.sin(i*.041)*9+i*.05;i<0?x.moveTo(i,y):x.lineTo(i,y);if(i>0&&i%40<8){const k=i%80<40?-1:1;TH.push([G,[i-7,y],[i+7,y],[i+10,y+k*25]])}}x.stroke()}
+TH.forEach(t=>poly(...t));
+const body=`
+vec3 HC=vec3(.40,1.47,0.);
+float mat;
+float brimY(float r,float a){float k=smoothstep(.2,.72,r);return -.13*k*k+.055*sin(a*2.+.6)*k+.028*sin(a*5.+1.)*k;}
+float map(vec3 p){vec3 o=p-vec3(HC.x,0,0);float d=1e3;mat=0.;
+ // 帽子
+ vec3 q=p-HC;q.yz=ro(.16)*q.yz;q.xy=ro(-.07)*q.xy;float r=length(q.xz),a=atan(q.z,q.x);
+ float RR=.67+.03*sin(a*3.+2.)+.018*sin(a*11.)+.01*sin(a*23.);
+ float br=length(vec2(max(r-RR,0.),q.y-brimY(r,a)))-.013;br*=.62;
+ float hh=clamp(q.y/.84,0.,1.);vec3 c=q;c.x-=.34*pow(hh,2.4)-.05*sin(hh*5.);c.z-=.12*hh*hh;float ca=atan(c.z,c.x);
+ float cr=mix(.262,.012,pow(hh,.72));cr+=.019*sin(q.y*21.+ca*2.+sin(ca*3.))*smoothstep(.12,.4,hh)*(1.-hh);
+ float cn=max(length(c.xz)-cr,max(q.y-.84,-q.y-.02))*.55;
+ float bd=max(abs(length(c.xz)-cr-.004)-.012,abs(q.y-.075-.012*sin(ca*2.))-.05)*.6;
+ d=min(br,cn);if(bd<d){d=bd;mat=2.;}
+ // 影の頭
+ float hd=length((p-vec3(HC.x,1.36,.0))/vec3(1.,1.15,1.))-.15;if(hd<d){d=hd;mat=5.;}
+ // 高い襟。前が割れている
+ vec3 k=o-vec3(0,1.05,.02);float ky=clamp(k.y/.40,0.,1.),kr=mix(.155,.265,ky*ky*.7+ky*.3),ka=atan(k.x,-k.z);
+ float kd=abs(length(k.xz*vec2(1.,1.08))-kr-.012*sin(ka*6.))-.012;kd=max(kd,max(k.y-.40-.05*cos(ka)+.03*sin(ka*4.),-k.y-.05));kd=max(kd,(.10+.42*ky)*.2-length(k.xz)*abs(sin(ka*.5))*.5*step(-.0,-k.z)-step(0.,k.z));kd*=.7;
+ if(kd<d){d=kd;mat=2.;}
+ // 外套と肩かけ
+ float fa=atan(o.x,-o.z);
+ float bo=cap(o*vec3(1.,1.,1.35),vec3(0,.1,.05),vec3(0,.92,.05),.46,.2);
+ float sx=abs(o.x);vec3 m=vec3(sx,o.yz);
+ bo=sm(bo,cap(m,vec3(.12,1.0,.03),vec3(.40,.88,.04),.13,.135),.10);
+ float f=.013*sin(fa*17.+o.y*5.)+.009*sin(fa*31.+2.+o.y*3.);
+ float my=clamp((1.17-o.y)/.5,0.,1.),mr=mix(.15,.60,pow(my,.62));
+ float ml=abs(length(o.xz*vec2(1.,1.22))-mr-f*2.*my)-.011;ml=max(ml,max(o.y-1.17,.70+.05*sin(fa*9.)+.035*sin(fa*23.)-.10*cos(fa*2.)-o.y))*.62;
+ // 腕
+ float ar=sm(cap(m,vec3(.45,.84,.02),vec3(.53,.42,-.20),.125,.11),cap(m,vec3(.53,.42,-.20),vec3(.335,.47,-.63),.115,.085),.06)+f*.9;
+ bo=sm(bo+f*1.1,ar,.05)*.8;
+ if(bo<d){d=bo;mat=1.;}if(ml<d){d=ml;mat=1.;}
+ // 本：表紙はこちら側、光は頁からあふれる
+ vec3 b=o-vec3(0,.615,-.74);b.yz=ro(-.30)*b.yz;vec3 e=vec3(abs(b.x),b.yz);e.xz=ro(-.30)*e.xz;
+ float cv=box(e-vec3(.215,0,0),vec3(.212,.165,.006),.006);
+ cv=min(cv,cap(b,vec3(0,-.165,-.004),vec3(0,.165,-.004),.024,.024));
+ float em=min(abs(box(e-vec3(.215,0,0),vec3(.180,.133,.2),.0))-.0035,abs(length(e.xy-vec2(.215,0.))-.062)-.004);vec2 z=e.xy-vec2(.215,0.);em=min(em,abs(abs(z.x)*1.9+abs(z.y)-.056)-.005);em=min(em,abs(length(e.xy-vec2(.215,0.))-.078)-.0018);if(abs(z.x)<.18&&abs(z.y)<.133)em=min(em,abs(abs(z.x)/.180+abs(z.y)/.133-1.72)*.09-.0024);em=min(em,length(z)-.011);
+ float pg=box(e-vec3(.205,.003,.034),vec3(.196,.153,.020),.004);
+ if(cv<d){d=cv;mat=em<0.?4.:3.;}if(pg<d){d=pg;mat=6.;}
+ // 手袋の指
+ vec3 g=o-vec3(0,.615,-.74);g.yz=ro(-.30)*g.yz;g.x=abs(g.x);float fg=1e3;
+ for(int i=0;i<4;i++){float j=float(i);vec3 A=vec3(.470,-.090+j*.036,.03),Bq=vec3(.452-.004*j,-.10+j*.043,-.158),Cq=vec3(.345+.014*abs(j-1.3),-.104+j*.046,-.146);fg=min(fg,min(cap(g,A,Bq,.021,.018),cap(g,Bq,Cq,.018,.0125)));}
+ fg=sm(fg,length((g-vec3(.485,-.05,.03))/vec3(.8,1.4,1.2))-.060,.03);
+ if(fg<d){d=fg;mat=7.;}
+ return d;}
+vec3 nrm(vec3 p){vec2 e=vec2(.0012,0);return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}
+vec2 vor(vec2 p){vec2 n=floor(p),f=fract(p);float a=8.,b=8.,id=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j);vec2 o=vec2(h2(n+g),h2(n+g+7.7));float d=length(g+o-f);if(d<a){b=a;a=d;id=h2(n+g+3.1);}else if(d<b)b=d;}return vec2(b-a,id);}
+vec3 bg(vec2 u,vec2 st){ // u: 物語の座標
+ float y=(u.y-.2)/2.1;
+ vec3 c=mix(vec3(.115,.045,.043),vec3(.018,.017,.026),smoothstep(.12,.85,y));
+ float cl=fb(vec3(u*vec2(1.1,2.6)+vec2(3.,0.),1.)),c2=fb(vec3(u*vec2(2.1,5.)+7.,4.));
+ vec2 mc=vec2(-.13,1.70);vec2 m=u-mc;float mr=.50,l=length(m);
+ c+=vec3(.36,.20,.12)*exp(-l*2.1)*.55+vec3(.5,.36,.22)*exp(-max(l-mr,0.)*9.)*.22;
+ c+=vec3(.20,.10,.085)*pow(cl,2.2)*smoothstep(1.,.25,y)*1.1;
+ // 欠けた月
+ vec2 v=vor(m*6.4+3.);float side=dot(m,normalize(vec2(-.86,-.5)))+.07*sin(m.y*13.)+.05*sin(m.x*23.);
+ float br=smoothstep(.10,.12,side);float keep=1.-br*step(.30+side*.9,v.y)-0.;float gap=mix(1.,smoothstep(.03,.075,v.x),smoothstep(-.02,.12,side));
+ float disc=smoothstep(mr,mr-.006,l)*clamp(keep,0.,1.)*gap;
+ float cr=fb(vec3(m*5.,8.)),cd=fb(vec3(m*13.,3.));float lit=.62+.5*dot(normalize(vec3(m/mr,sqrt(max(1.-l*l/mr/mr,0.)))),normalize(vec3(.35,.45,.75)));
+ vec3 mo=vec3(1.05,.84,.56)*lit*(.42+.85*smoothstep(.28,.62,cr))*(.8+.35*cd);
+ c=mix(c,mo*.92,disc);
+ c=mix(c,vec3(.075,.036,.04),smoothstep(.47,.72,c2)*smoothstep(1.95,1.25,u.y)*.72);
+ vec2 sg=floor(u*34.),sf=fract(u*34.)-.5-(vec2(h2(sg+3.),h2(sg+8.))-.5)*.8;float sr=step(.93,h2(sg))*smoothstep(.075,.02,length(sf))*(.3+h2(sg+5.));c+=sr*vec3(.6,.5,.4)*smoothstep(1.4,2.1,u.y)*(1.-disc)*.6;
+ // 丘と霧、駅
+ float hl=.86+.10*sin(u.x*1.9+1.)+.03*sin(u.x*6.);float hf=smoothstep(hl+.01,hl-.01,u.y);c=mix(c,vec3(.052,.026,.029),hf*.9);
+ vec4 t=texture2D(S,st);
+ c=mix(c,vec3(.026,.014,.017),t.r*.93);
+ c+=vec3(1.5,.66,.20)*t.b*t.b*1.15;
+ vec2 wd=u-vec2(-.735,1.02);c+=vec3(1.,.42,.12)*exp(-dot(wd,wd)*42.)*.20;
+ float fo=smoothstep(1.28,.62,u.y)*(.35+.9*fb(vec3(u*vec2(1.6,4.)+vec2(1.,3.),9.)));c=mix(c,vec3(.135,.066,.055),clamp(fo,0.,1.)*.55);
+ return c;}
+vec3 shot(vec2 fc){vec2 st=fc/R;vec2 u=vec2((st.x-.5)*2.1*R.x/R.y,.2+st.y*2.1);
+ vec3 ro_=vec3(0.,1.16,-6.),rd=normalize(vec3(u.x,u.y-1.16+(1.25-1.16)*0.,6.));
+ vec3 L=vec3(HC.x,.86,-.66);
+ float t=4.4;bool hit=false;for(int i=0;i<150;i++){float d=map(ro_+rd*t);if(d<.0009){hit=true;break;}t+=d*.8;if(t>7.6)break;}
+ vec3 c;
+ if(hit){vec3 p=ro_+rd*t;map(p);float M=mat;vec3 n=nrm(p);
+  vec3 al=vec3(.050,.036,.043);float sp=.10,gl=9.;
+  if(M>1.5&&M<2.5){al=vec3(.26,.030,.036);sp=.25;}if(M>2.5&&M<3.5){al=vec3(.12,.030,.027);sp=.5;gl=22.;}if(M>3.5&&M<4.5){al=vec3(.62,.40,.16);sp=1.3;gl=18.;}
+  if(M>4.5&&M<5.5)al=vec3(.0008);if(M>5.5&&M<6.5)al=vec3(1.,.8,.5);if(M>6.5){al=vec3(.085,.062,.066);sp=.8;gl=12.;}
+  al*=.7+.7*fb(p*vec3(26.,9.,26.));
+  vec3 bn=vec3(fb(p*34.),fb(p*34.+5.),fb(p*34.+9.))-.47;if(M<2.5)n=normalize(n+bn*.32);
+  vec3 l=L-p;float ld=length(l);l/=ld;float s=1.,tt=.03;for(int i=0;i<34;i++){float d=map(p+l*tt);s=min(s,9.*d/tt);tt+=clamp(d,.012,.06);if(s<.01||tt>ld-.09)break;}s=clamp(s,0.,1.);if(M>5.5&&M<6.5)s=1.;
+  float ao=1.;for(int i=1;i<5;i++){float e=.03*float(i);ao-=(e-map(p+n*e))*3.4/float(i+1);}ao=clamp(ao,0.,1.);
+  float at=1./(.10+ld*ld*3.1);vec3 V=-rd;
+  c=al*vec3(1.6,.80,.30)*max(dot(n,l),0.)*s*at*3.0;
+  c+=vec3(1.5,.72,.27)*pow(max(dot(n,normalize(l+V)),0.),gl)*sp*s*at*.35;
+  c+=al*vec3(1.2,.55,.25)*at*.22*ao;                                  // 頁からの回り込み
+  vec3 ml=normalize(vec3(-.55,.55,.62));float fr=pow(1.-max(dot(n,V),0.),2.6);
+  c+=vec3(.95,.70,.46)*fr*smoothstep(-.35,.7,dot(n,ml))*.50*(M>4.5&&M<5.5?0.:1.);   // 月の縁どり
+  c+=al*vec3(.8,.72,.8)*(.35+.65*max(dot(n,normalize(vec3(-.5,.7,-.5))),0.))*ao*.62;
+  if(M>3.5&&M<4.5)c+=al*vec3(.7,.5,.3)*(.28+.9*pow(max(dot(n,normalize(vec3(-.4,.6,-.7))),0.),4.));
+  if(M>5.5&&M<6.5)c=vec3(1.7,1.0,.44)*(.55+.45*s);
+ }else c=bg(u,st);
+ vec2 g=u-vec2(HC.x,.87);float gd=length(g*vec2(.85,1.));c+=vec3(1.,.47,.15)*(.055/(gd*gd*5.+.09))*.42*(hit?.55:.8);
+ c+=vec3(1.3,.65,.24)*exp(-dot(g*vec2(1.1,2.6),g*vec2(1.1,2.6))*24.)*.35;
+ // 火の粉
+ for(int i=0;i<34;i++){float k=float(i);vec2 q=vec2(HC.x+(h1(k*3.1)-.5)*1.5*(.35+h1(k)),.80+pow(h1(k*7.7),1.4)*1.25);float d=length((u-q)*ro(h1(k)*3.)*vec2(1.,1.9));float z=.0022+.0042*h1(k*5.3);c+=vec3(1.9,.78,.22)*(smoothstep(z,z*.3,d)*1.1+.0000050/(d*d+.00004)*1.)*(.35+.65*h1(k*2.2));}
+ vec4 t2=texture2D(S,st);c=mix(c,vec3(.010,.006,.008),t2.g*.97*(hit?smoothstep(.66,.5,st.x):1.));
+ return c;}
+void main(){vec2 f=gl_FragCoord.xy;vec3 c=vec3(0);for(int j=0;j<2;j++)for(int i=0;i<2;i++)c+=tone(shot(f+vec2(i,j)*.5-.25));c/=4.;
+ vec2 s=f/R;c*=.35+.65*smoothstep(1.05,.35,length((s-vec2(.5,.56))*vec2(1.02,1.05)));c*=1.-.0*s.y;
+ c=etch(c,vec2(f.x,R.y-f.y));
+ vec3 bk=vec3(.047,.035,.039);c=mix(bk,c,smoothstep(.0,.20,s.y));   // 下は画面の地の色へ溶かす
+ gl_FragColor=vec4(c,1.);}
+`;
+render({w:W,h:H,body,sil:s,name:'hero.webp',q:.84});
+</script>
