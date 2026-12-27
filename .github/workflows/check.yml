@@ -27,6 +27,7 @@ jobs:
             echo "署名 $T $("$BT/apksigner" verify --print-certs "/tmp/$T.apk" | grep -m1 'SHA-256' | awk '{print $NF}')"
           done
           gh release download --pattern '*.apk' --output /tmp/app.apk
+          echo "Releasesの指紋 $(sha256sum /tmp/app.apk | cut -d' ' -f1)"
           echo "画面 Enter対策=$(unzip -p /tmp/app.apk assets/index.html | grep -c 'act.save=') 駅の表示=$(unzip -p /tmp/app.apk assets/index.html | grep -c 'ssOf=')"
           "$BT/apksigner" verify --verbose /tmp/app.apk | head -8
           "$BT/aapt2" dump badging /tmp/app.apk | grep -E "^(package|sdkVersion|minSdk|targetSdk|uses-permission|launchable)"
