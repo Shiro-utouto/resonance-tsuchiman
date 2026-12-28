@@ -326,8 +326,8 @@ const ssOf=(sd,m)=>{const a=[];for(const s in P[sd])for(const i in P[sd][s])if(i
 const staOf=(ss,s,i)=>sta(s)+(ss.some(x=>x[0]===s&&x[1]!==i)?`（番号 ${i.slice(-4)}）`:'');
 function goods(sd){ // いま値段が出ている商品だけを、1つの名前につき1行で、名前順に
  if(!P)return[];if(NMp!==P){NM={};NMp=P}
- if(!NM[sd]){const o={};for(const s in P[sd])for(const i in P[sd][s]){const m=NAMES.items[i];if(m)(o[m]=o[m]||new Set()).add(s)}
-  NM[sd]=Object.keys(o).map(m=>[m,o[m].size>1?o[m].size+'駅':sta([...o[m]][0])]).sort((a,b)=>a[0].localeCompare(b[0],'ja'))}
+ if(!NM[sd]){const o=new Set();for(const s in P[sd])for(const i in P[sd][s])if(NAMES.items[i])o.add(NAMES.items[i]);
+  NM[sd]=[...o].sort((a,b)=>a.localeCompare(b,'ja'))}
  return NM[sd]}
 // 選べる駅が1つしかなければ、そのまま決める
 const only=f=>{const a=ssOf(f.sd,f.m);if(a.length===1){f.s=a[0][0];f.i=a[0][1]}};
@@ -337,8 +337,8 @@ function form(){
  $('fttl').textContent=f.id?'この見張りを直す':'新しい見張り';
  for(const[g,v]of[['sg-op',f.op],['sg-sd',f.sd]])$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  $('chosen').hidden=!f.m;$('chosen').querySelector('b').textContent=f.m;$('seek').hidden=!!f.m;
- if(!f.m){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(x=>kana(x[0]).includes(q)):G;
-  $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(x=>`<button type="button" data-a="item" data-v="${esc(x[0])}"><span>${esc(x[0])}<small>${esc(x[1])}</small></span></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
+ if(!f.m){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(m=>kana(m).includes(q)):G;
+  $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(m=>`<button type="button" data-a="item" data-v="${esc(m)}"><span>${esc(m)}</span></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
  const ss=f.m&&P?ssOf(f.sd,f.m):[];
  if(f.s&&!ss.some(x=>x[0]===f.s&&x[1]===f.i))ss.unshift([f.s,f.i]);
  const none=!f.m?'先に商品を選ぶ':!P?'値段の表を読み込んでいる。':ss.length?'':'いま値段の出ている駅がない';

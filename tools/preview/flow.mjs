@@ -39,9 +39,11 @@ ok("選んだ名前と駅から、正しい番号が決まる", good((await stat
 const seek = async (sd, m) => { await tab("add"); await js("(()=>{const b=document.querySelector('#chosen button');if(!document.querySelector('#chosen').hidden)b.click()})()"); await click(`[data-a=sd][data-v=${sd}]`); if (m) await js(`(()=>{const q=document.querySelector('#f-q');q.value=${JSON.stringify(m)};q.dispatchEvent(new Event('input'))})()`); };
 const names = () => js("[...document.querySelectorAll('#hits button')].map(b=>b.dataset.v)"), pressed = () => js("document.querySelector('#sg-sd [aria-pressed=true]').dataset.v");
 await seek("buy"); { const a = await names(); ok("一覧に同じ名前が並ばない", a.length > 5 && new Set(a).size === a.length); }
-const one = await js("[...document.querySelectorAll('#hits button')].findIndex(b=>!/^\\d+駅$/.test(b.querySelector('small').textContent))"), one1 = (await names())[one];
+ok("候補の行は商品名だけ", await js("[...document.querySelectorAll('#hits button')].every(b=>b.textContent===b.dataset.v)"));
+const buy = (await (await fetch("http://localhost:8787/prices")).json()).prices.buy, count = (m) => Object.values(buy).flatMap((o) => Object.keys(o)).filter((i) => NM.items[i] === m).length;
+const one = (await names()).findIndex((m) => count(m) === 1), one1 = (await names())[one];
 await js(`document.querySelectorAll('#hits button')[${one}].click()`); ok("駅が1つなら自動で決まる", await js("!document.querySelector('#s-got').hidden&&!document.querySelector('#save').disabled")); await click("#save"); ok("自動で決まった番号も正しい", good((await state()).slice(-1)[0], one1));
-await seek("buy"); const two = await js("[...document.querySelectorAll('#hits button')].findIndex(b=>/^\\d+駅$/.test(b.querySelector('small').textContent))");
+await seek("buy"); const two = (await names()).findIndex((m) => count(m) > 1);
 await js(`document.querySelectorAll('#hits button')[${two}].click()`); await flat("駅の一覧"); await shot("a3-stations"); await click("#s-list button"); await click("[data-a=resta]"); ok("駅を選び直せる", await js("!document.querySelector('#s-list').hidden&&document.querySelector('#save').disabled"));
 // 同じ駅に、同じ名前で番号の違う品
 await seek("sell", "ゲーム機"); await click("#hits button"); { const t = await js("[...document.querySelectorAll('#s-list button')].filter(b=>b.textContent.includes('番号')).map(b=>[b.dataset.v,b.querySelector('span').firstChild.textContent])");
