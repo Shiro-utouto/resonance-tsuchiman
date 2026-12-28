@@ -19,6 +19,8 @@ for (const [m, ids] of Object.entries(byName)) {
     if (rnd(s + m + "b") > 0.9) (prices.buy[s] ??= {})[ids[0]] = [Math.round(base * (0.6 + rnd(m + s + "c") * 0.3)), T0 - k * 60];
   });
 }
+// 同じ駅に、同じ名前で番号の違う品も1組混ぜる
+for (const i of byName["ゲーム機"].slice(0, 2)) (prices.sell[ST[0]] ??= {})[i] = [i.endsWith("1") ? 900 : 950, T0];
 let S, down = false;
 function reset(kind = "full") {
   down = kind === "down";

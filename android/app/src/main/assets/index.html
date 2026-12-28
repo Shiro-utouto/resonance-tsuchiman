@@ -318,34 +318,37 @@ function draw(){
 }
 
 // 追加・編集
-const newF=()=>({id:0,i:'',s:'',sd:'sell',op:'ge',t:''});
+// 同じ商品でも駅ごとに番号が違う。商品は名前（m）で選び、駅（s）を決めたときに番号（i）も決まる
+const newF=()=>({id:0,m:'',i:'',s:'',sd:'sell',op:'ge',t:''});
 let NM=null,NMp=null;
-const ssOf=(sd,i)=>Object.keys(P[sd]).filter(s=>P[sd][s][i]).sort((a,b)=>(P[sd][a][i][0]-P[sd][b][i][0])*(sd==='buy'?1:-1));
-function goods(sd){ // いま値段が出ている商品だけを、名前順で。同じ名前の別の品があるので、値段の出ている駅も添える
+const ssOf=(sd,m)=>{const a=[];for(const s in P[sd])for(const i in P[sd][s])if(item(i)===m)a.push([s,i,P[sd][s][i][0]]);return a.sort((x,y)=>(x[2]-y[2])*(sd==='buy'?1:-1))};
+// 同じ駅に同じ名前で番号の違う品があるときだけ、番号の末尾を添えて見分ける
+const staOf=(ss,s,i)=>sta(s)+(ss.some(x=>x[0]===s&&x[1]!==i)?`（番号 ${i.slice(-4)}）`:'');
+function goods(sd){ // いま値段が出ている商品だけを、1つの名前につき1行で、名前順に
  if(!P)return[];if(NMp!==P){NM={};NMp=P}
- if(!NM[sd]){const ids=new Set();for(const s in P[sd])for(const i in P[sd][s])if(NAMES.items[i])ids.add(i);
-  const l=[...ids].map(i=>[i,NAMES.items[i],ssOf(sd,i).map(sta)]),same={},full={};
-  for(const[,m,a]of l){same[m]=(same[m]||0)+1;const k=m+'|'+a.slice().sort();full[k]=(full[k]||0)+1}
-  NM[sd]=l.map(([i,m,a])=>[i,full[m+'|'+a.slice().sort()]>1?`${m}（${i.slice(-4)}）`:m,same[m]>1||a.length<4?a.join('、'):`${a.slice(0,3).join('、')} ほか${a.length-3}駅`]).sort((a,b)=>a[1].localeCompare(b[1],'ja')||a[2].localeCompare(b[2],'ja'))}
+ if(!NM[sd]){const o={};for(const s in P[sd])for(const i in P[sd][s]){const m=NAMES.items[i];if(m)(o[m]=o[m]||new Set()).add(s)}
+  NM[sd]=Object.keys(o).map(m=>[m,o[m].size>1?o[m].size+'駅':sta([...o[m]][0])]).sort((a,b)=>a[0].localeCompare(b[0],'ja'))}
  return NM[sd]}
+// 選べる駅が1つしかなければ、そのまま決める
+const only=f=>{const a=ssOf(f.sd,f.m);if(a.length===1){f.s=a[0][0];f.i=a[0][1]}};
 const kana=s=>s.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
 function form(){
  const f=S.f||(S.f=newF()),p=pr(f),t=+f.t;
  $('fttl').textContent=f.id?'この見張りを直す':'新しい見張り';
  for(const[g,v]of[['sg-op',f.op],['sg-sd',f.sd]])$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
- $('chosen').hidden=!f.i;$('chosen').querySelector('b').textContent=f.i?item(f.i):'';$('seek').hidden=!!f.i;
- if(!f.i){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(x=>kana(x[1]).includes(q)):G;
-  $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(x=>`<button type="button" data-a="item" data-v="${x[0]}"><span>${esc(x[1])}<small>${esc(x[2])}</small></span></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
- const ss=f.i&&P?ssOf(f.sd,f.i):[];
- if(f.s&&!ss.includes(f.s))ss.unshift(f.s);
- const none=!f.i?'先に商品を選ぶ':!P?'値段の表を読み込んでいる。':ss.length?'':'いま値段の出ている駅がない';
- $('s-got').hidden=!f.s;$('s-got').querySelector('b').innerHTML=f.s?esc(sta(f.s))+(p?`<span>${n(p[0])}</span>`:''):'';$('s-got').querySelector('button').hidden=ss.length<2;
+ $('chosen').hidden=!f.m;$('chosen').querySelector('b').textContent=f.m;$('seek').hidden=!!f.m;
+ if(!f.m){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(x=>kana(x[0]).includes(q)):G;
+  $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(x=>`<button type="button" data-a="item" data-v="${esc(x[0])}"><span>${esc(x[0])}<small>${esc(x[1])}</small></span></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
+ const ss=f.m&&P?ssOf(f.sd,f.m):[];
+ if(f.s&&!ss.some(x=>x[0]===f.s&&x[1]===f.i))ss.unshift([f.s,f.i]);
+ const none=!f.m?'先に商品を選ぶ':!P?'値段の表を読み込んでいる。':ss.length?'':'いま値段の出ている駅がない';
+ $('s-got').hidden=!f.s;$('s-got').querySelector('b').innerHTML=f.s?esc(staOf(ss,f.s,f.i))+(p?`<span>${n(p[0])}</span>`:''):'';$('s-got').querySelector('button').hidden=ss.length<2;
  $('s-no').hidden=!!f.s||!none;$('s-no').textContent=none;$('s-list').hidden=!!f.s||!!none;
- $('s-list').innerHTML=f.s?'':ss.map(s=>{const q=pr({...f,s});return `<button type="button" data-a="sta" data-v="${s}"><span>${esc(sta(s))}${q?`<small>${hm(q[1])} の値</small>`:''}</span>${q?`<em>${n(q[0])}</em>`:''}</button>`}).join('');
+ $('s-list').innerHTML=f.s?'':ss.map(([s,i])=>{const q=pr({...f,s,i});return `<button type="button" data-a="sta" data-v="${s},${i}"><span>${esc(staOf(ss,s,i))}${q?`<small>${hm(q[1])} の値</small>`:''}</span>${q?`<em>${n(q[0])}</em>`:''}</button>`}).join('');
  if($('f-t').value!==f.t)$('f-t').value=f.t;
  $('f-now').textContent=p?`いま${side(f)}値段は ${n(p[0])}（${hm(p[1])} の値）`:'';
  const full=f.i&&f.s&&t>0,dup=full&&S.w.some(w=>w.id!==f.id&&w.i===f.i&&w.s===f.s&&w.sd===f.sd&&w.op===f.op&&w.t===t),many=!f.id&&S.w.length>=50;
- $('vow').textContent=full?`${sta(f.s)}で${item(f.i)}を${side(f)}値段が ${n(t)} ${word(f.op)}になったら知らせる。`:'商品と駅と目標の値段を決める。';
+ $('vow').textContent=full?`${sta(f.s)}で${f.m}を${side(f)}値段が ${n(t)} ${word(f.op)}になったら知らせる。`:'商品と駅と目標の値段を決める。';
  $('warn').textContent=many?'見張りは50件まで。':dup?'同じ見張りがもうある。':full&&p&&ok(f,p[0])?'もう目標に届いている。加えるとすぐ知らせる。':'';
  $('save').disabled=!full||dup||many;$('save').textContent=f.id?'直して保存する':'見張りに加える';
  $('more').hidden=!f.id;const w=S.w.find(w=>w.id===f.id);$('b-rest').textContent=w&&!w.on?'また見張る':'休ませる';
@@ -368,12 +371,15 @@ const act={
  tab:v=>{if(v==='add'){S.f=S.f&&!S.f.id?S.f:newF()}go(v)},
  again:()=>{sync()},
  retry:async()=>{take(await call('POST','/retry'));draw()},
- edit:v=>{const w=S.w.find(w=>w.id===+v);S.f={id:w.id,i:w.i,s:w.s,sd:w.sd,op:w.op,t:String(w.t)};go('add')},
- item:v=>{const f=S.f,a=ssOf(f.sd,v);f.i=v;f.s=a.length===1?a[0]:'';f.t='';find='';$('f-q').value='';auto();draw()},   // 駅が1つしかなければ、そのまま決める
- sta:v=>{S.f.s=v;auto();draw()},
- resta:()=>{S.f.s='';draw()},
- reitem:()=>{S.f.i='';S.f.s='';draw();$('f-q').focus()},
- sd:v=>{const f=S.f;f.sd=v;f.op=v==='buy'?'le':'ge';if(f.i&&P&&!goods(v).some(x=>x[0]===f.i))f.i='';if(!pr(f))f.s='';auto();draw()},
+ edit:v=>{const w=S.w.find(w=>w.id===+v);S.f={id:w.id,m:item(w.i),i:w.i,s:w.s,sd:w.sd,op:w.op,t:String(w.t)};go('add')},
+ item:v=>{const f=S.f;f.m=v;f.i=f.s=f.t='';only(f);find='';$('f-q').value='';auto();draw()},
+ sta:v=>{const f=S.f;[f.s,f.i]=v.split(',');auto();draw()},
+ resta:()=>{S.f.s=S.f.i='';draw()},
+ reitem:()=>{S.f.m=S.f.i=S.f.s='';draw();$('f-q').focus()},
+ sd:v=>{const f=S.f;f.sd=v;f.op=v==='buy'?'le':'ge';if(!pr(f)){ // 駅はなるべくそのままに、番号だけを買う・売るに合わせて取り直す
+   const a=P&&f.m?ssOf(v,f.m):[],b=a.filter(x=>x[0]===f.s);if(P&&!a.length)f.m='';
+   if(b.length===1)f.i=b[0][1];else{f.i=f.s='';if(P&&f.m)only(f)}}
+  auto();draw()},
  op:v=>{S.f.op=v;if(!S.f.id)auto();draw()},
  nud:v=>{const t=+S.f.t||0,u=t>=2000?50:t>=300?10:1;S.f.t=String(Math.max(1,t+v*u));draw()},
  rest:()=>{const w=S.w.find(w=>w.id===S.f.id);w.on=w.on?0:1;S.f=null;change();go('list');toast(w.on?'また見張りはじめた。':'見張りを休ませた。')},

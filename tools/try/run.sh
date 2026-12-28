@@ -65,6 +65,9 @@ want "記録も残っている" bash -c "python3 $ROOT/tools/try/ui.py tap お�
 
 # 古い WebView での見た目。押してから3秒後と15秒後を撮り、絵の切り替わりが遅れていないかも見る
 for t in お知らせ:log 追加:add 設定:set 見張り:list; do ui tap "${t%:*}"; sleep 3; shot "look-${t#*:}-03s"; sleep 12; shot "look-${t#*:}-15s"; done
+# 商品は名前で1行、駅は次の欄で1回だけ選ぶ
+ui tap 追加; sleep 2; ui tap マラカイト; sleep 3; shot pick-1-item; ui tap 嵐心城; sleep 3; shot pick-2-station
+want "商品と駅を1回ずつ選べば値段が出る" ui wait "いま売る値段は 2,450" 15
 
 # だめなものは入れない: 署名違い、中身が欠けたもの
 serve 102; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 5; ui tap 設定

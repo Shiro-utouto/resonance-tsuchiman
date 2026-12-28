@@ -2,7 +2,7 @@
 //   adb forward tcp:9333 localabstract:webview_devtools_remote_<試し版のpid> のあと node tools/preview/flow.mjs 画像の置き場
 import { writeFileSync } from "node:fs"; import { execFileSync } from "node:child_process";
 const ADB = process.env.ADB || "adb";
-const out = process.argv[2], page = (await (await fetch("http://localhost:9333/json")).json())[0];
+const out = process.argv[2], page = (await (await fetch("http://localhost:9333/json")).json()).find((p) => p.type === "page" && /localhost:8787|android_asset/.test(p.url));
 const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
 let id = 0; const wait = {}, errors = [];
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) wait[m.id]?.(m); if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
@@ -25,16 +25,37 @@ await js("document.querySelector('#main').scrollTop=9999"); await shot("a1-list-
 await tab("add"); await until("document.querySelectorAll('#hits button').length>5"); await flat("追加");
 await click("[data-a=sd][data-v=sell]"); await js("(()=>{const q=document.querySelector('#f-q');q.value='まらかいと';q.dispatchEvent(new Event('input'))})()");
 ok("ひらがなで商品を探せる", (await text("#hits button")).includes("マラカイト"));
-await click("#hits button"); ok("駅が1つなら自動で決まる", await js("!document.querySelector('#s-got').hidden&&+document.querySelector('#f-t').value>0")); await flat("追加（入力後）");
+ok("同じ名前の商品は1行だけ", (await js("document.querySelectorAll('#hits button').length")) === 1); await shot("a2-search");
+await click("#hits button"); ok("駅は次の欄で選ぶ", (await js("document.querySelectorAll('#s-list button').length")) >= 2 && await js("document.querySelector('#save').disabled")); await js("document.querySelector('#s-list').scrollIntoView({block:'center'})"); await shot("a2-station");
+await click("#s-list button"); ok("駅を選ぶと目標が入る", await js("!document.querySelector('#s-got').hidden&&+document.querySelector('#f-t').value>0")); await flat("追加（入力後）");
 await js("document.querySelector('#f-t').scrollIntoView({block:'center'})"); await shot("a2-form");
 const t0 = +(await js("document.querySelector('#f-t').value")); await click("[data-a=nud][data-v='1']"); ok("＋で目標が上がる", +(await js("document.querySelector('#f-t').value")) > t0);
 await js("(()=>{const e=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});document.querySelector('#f-t').dispatchEvent(e)})()"); ok("Enterでは追加されない", await js("!document.querySelector('#v-add').hidden"));
 await click("#save"); await nap(500); ok("見張りに加わる", (await js("document.querySelectorAll('#list .leaf').length")) === 5 && (await text("#toast")).includes("見張りに加えた")); await js("document.querySelector('#main').scrollTop=0");
-// 駅が2つ以上ある商品
-await tab("add"); await click("[data-a=sd][data-v=buy]");
-const idx = await js("[...document.querySelectorAll('#hits button')].findIndex(b=>b.querySelector('small').textContent.includes('、'))");
-if (idx >= 0) { await js(`document.querySelectorAll('#hits button')[${idx}].click()`); ok("駅を画面の中で選べる", (await js("document.querySelectorAll('#s-list button').length")) >= 2); await flat("駅の一覧"); await js("document.querySelector('#s-list').scrollIntoView({block:'center'})"); await shot("a3-stations"); await click("#s-list button"); ok("選ぶと目標が入る", await js("!document.querySelector('#s-got').hidden&&+document.querySelector('#f-t').value>0&&!document.querySelector('#save').disabled")); await click("[data-a=resta]"); ok("駅を選び直せる", await js("!document.querySelector('#s-list').hidden&&document.querySelector('#save').disabled")); }
-else ok("駅が2つ以上の商品が見つかる", false);
+// 見張り役に届いた見張りの番号が、選んだ名前と駅に合っているか
+const NM = await (await fetch("http://localhost:8787/names.json")).json(), state = async () => { await nap(400); return (await (await fetch("http://localhost:8787/state")).json()).watches; };
+const good = (w, m) => !!w && NM.items[w.i] === m && !!w.p;
+ok("選んだ名前と駅から、正しい番号が決まる", good((await state()).slice(-1)[0], "マラカイト"));
+const seek = async (sd, m) => { await tab("add"); await js("(()=>{const b=document.querySelector('#chosen button');if(!document.querySelector('#chosen').hidden)b.click()})()"); await click(`[data-a=sd][data-v=${sd}]`); if (m) await js(`(()=>{const q=document.querySelector('#f-q');q.value=${JSON.stringify(m)};q.dispatchEvent(new Event('input'))})()`); };
+const names = () => js("[...document.querySelectorAll('#hits button')].map(b=>b.dataset.v)"), pressed = () => js("document.querySelector('#sg-sd [aria-pressed=true]').dataset.v");
+await seek("buy"); { const a = await names(); ok("一覧に同じ名前が並ばない", a.length > 5 && new Set(a).size === a.length); }
+const one = await js("[...document.querySelectorAll('#hits button')].findIndex(b=>!/^\\d+駅$/.test(b.querySelector('small').textContent))"), one1 = (await names())[one];
+await js(`document.querySelectorAll('#hits button')[${one}].click()`); ok("駅が1つなら自動で決まる", await js("!document.querySelector('#s-got').hidden&&!document.querySelector('#save').disabled")); await click("#save"); ok("自動で決まった番号も正しい", good((await state()).slice(-1)[0], one1));
+await seek("buy"); const two = await js("[...document.querySelectorAll('#hits button')].findIndex(b=>/^\\d+駅$/.test(b.querySelector('small').textContent))");
+await js(`document.querySelectorAll('#hits button')[${two}].click()`); await flat("駅の一覧"); await shot("a3-stations"); await click("#s-list button"); await click("[data-a=resta]"); ok("駅を選び直せる", await js("!document.querySelector('#s-list').hidden&&document.querySelector('#save').disabled"));
+// 同じ駅に、同じ名前で番号の違う品
+await seek("sell", "ゲーム機"); await click("#hits button"); { const t = await js("[...document.querySelectorAll('#s-list button')].filter(b=>b.textContent.includes('番号')).map(b=>[b.dataset.v,b.querySelector('span').firstChild.textContent])");
+  ok("同じ駅の同名の品は番号で見分けられる", t.length === 2 && t[0][1] !== t[1][1]); await js("document.querySelector('#s-list').scrollIntoView({block:'center'})"); await shot("a3-twin");
+  await click(`#s-list [data-v="${t[1][0]}"]`); ok("選んだあとも番号が見える", (await text("#s-got b")).includes(t[1][0].slice(-4))); await click("#save"); const w = (await state()).slice(-1)[0]; ok("選んだほうの番号が入る", w.s + "," + w.i === t[1][0] && good(w, "ゲーム機")); }
+// すでにある見張りの駅を変える。売る→買う→売ると切り替えても、名前と番号が食い違わない
+{ const k = (await state()).find((w) => NM.items[w.i] === "マラカイト"); const open = async () => { await tab("list"); await click(`#list [data-v="${k.id}"]`); await nap(500); };
+  await open(); ok("直す画面に商品と駅が入っている", (await text("#chosen b")) === "マラカイト" && (await text("#s-got b")).includes(NM.stations[k.s]));
+  await click("[data-a=resta]"); await js("[...document.querySelectorAll('#s-list button')].pop().click()"); await click("#save"); let v = (await state()).find((w) => w.id === k.id); ok("駅を変えると番号も合わせて変わる", v.s !== k.s && v.i !== k.i && good(v, "マラカイト"));
+  let done = 0, wrong = 0; for (const w0 of await state()) { await tab("list"); await click(`#list [data-v="${w0.id}"]`); await nap(250); const m = NM.items[w0.i], sd = w0.sd === "buy" ? "sell" : "buy"; await click(`[data-a=sd][data-v=${sd}]`);
+    if ((await text("#chosen b")) !== m) continue; if (await js("document.querySelector('#s-got').hidden")) await click("#s-list button"); if (await js("document.querySelector('#save').disabled")) continue;
+    await click("#save"); const v = (await state()).find((w) => w.id === w0.id); done++; if (v.sd !== sd || !good(v, m)) wrong++; }
+  ok(`買う・売るを切り替えて保存しても番号が合う（${done}件）`, done > 0 && !wrong); }
+await load("full");
 await tab("list"); await click("#list .leaf"); await until("!document.querySelector('#more').hidden"); ok("押すと直す画面になる", (await text("#ttl")) === "見張りを直す"); await flat("直す"); await js("document.querySelector('#main').scrollTop=9999"); await shot("a4-edit");
 await click("[data-a=rest]"); await nap(400); ok("休ませられる", (await text("#list")).includes("休み中"));
 const before = await js("document.querySelectorAll('#list .leaf').length"); await click("#list .leaf"); await click("[data-a=del]"); await nap(400); ok("消せる", (await js("document.querySelectorAll('#list .leaf').length")) === before - 1); await shot("a5-toast"); await click("[data-a=undo]"); await nap(400); ok("元に戻せる", (await js("document.querySelectorAll('#list .leaf').length")) === before);
