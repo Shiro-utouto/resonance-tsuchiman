@@ -98,7 +98,7 @@ moon() { echo "{\"id\":$1,\"i\":\"84700003\",\"s\":\"$2\",\"sd\":\"sell\",\"op\"
 api PUT /watches "{\"watches\":[$(moon 1 83000006 2400 1),$(moon 2 83000006 2500 1),$(moon 3 83000006 2700 1),$(moon 4 83000006 4000 1),$(moon 5 83000001 2400 1),$(moon 6 83000006 2600 0)]}" > /dev/null
 adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity
 want "もうすぐ、と出る" ui wait もうすぐ 15; want "値段なし、と出る" ui wait 値段なし 15; sleep 2; shot moon-1
-adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-2; adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-3
+adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-2; adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-3; adb shell input swipe 500 1500 500 300 400; adb shell input swipe 500 1500 500 300 400; sleep 2; shot moon-4
 
 # 鍵の登録：開けるまでは配った鍵のまま。開けると自分の鍵に替わり、配った鍵では書き換えられない
 want "登録を開ける前は、配った鍵で動く" test "$(code GET /state "$KEY")" = 200
