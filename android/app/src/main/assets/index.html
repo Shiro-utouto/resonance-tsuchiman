@@ -156,8 +156,8 @@ h2.cap:first-child{margin-top:4px}
 
 nav{position:relative;display:grid;grid-template-columns:repeat(4,1fr);background:linear-gradient(180deg,#140d0d,#080506);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,#3a291f,#9a7142 50%,#3a291f)}
-nav button{position:relative;display:grid;justify-items:center;align-content:center;grid-gap:3px;min-height:68px;font-size:12px;line-height:1.3;letter-spacing:.06em;color:#96806a}
-nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+nav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:68px;font-size:12px;line-height:1.3;letter-spacing:.06em;color:#96806a}
+nav svg{flex:none;width:26px;height:26px;margin-bottom:3px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
 nav svg .f{fill:currentColor;stroke:none}
 nav [aria-current=page]{color:#ffd592;font-weight:700;background:radial-gradient(ellipse at 50% 0,#6b2a1a88,transparent 72%)}
 nav [aria-current=page] svg{filter:drop-shadow(0 0 6px #f2903caa)}

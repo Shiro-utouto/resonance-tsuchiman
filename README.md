@@ -27,7 +27,7 @@
 
 - `watcher/src/`：`index.js` 入口と鍵の確認、`core.js` 見張りと通知とアプリからの操作、`logic.js` 値段の判定、`fcm.js` Firebaseへの送信
 - `android/app/src/main/java/app/kataribe/souba/`：`MainActivity` 画面と端末のつなぎ、`Api` 見張り役との通信、`Notify` 通知、`Update`・`UpdateReceiver` 自動更新、`Quiet` 静かな時間（端末の時計の時間帯）
-- 画面は `assets/index.html` 1枚で、端末の機能は `window.Native` から呼ぶ。Android 9 の古い WebView でも動く書き方にする（`?.` や `??` は使わない）
+- 画面は `assets/index.html` 1枚で、端末の機能は `window.Native` から呼ぶ。Android 9 の古い WebView でも動く書き方にする（`?.` や `??` は使わない。`button` に `display:grid` は効かないので flex で並べる。書体の `format("woff2")` は引用符がないと読まれない）
 - 絵は `assets/art/`。挿絵、板、羊皮紙、赤いボタン、語り手の顔は `tools/art/` の自作のシェーダーで描いたもので、外の素材は使っていない
 - 見た目の決まり：地は暗い革の板と金の細い枠。羊皮紙は語り手の言葉と誓いの文だけ、赤いボタンは画面の主な操作だけに使う。炎が揺れるのは目標に届いた見張りだけ（重くなるため）
 - 外の文字を増やすときは `assets/fonts/fonts.css` の範囲にあるか確かめる（書体は使う字だけに絞ってある）
