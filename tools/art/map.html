@@ -1,0 +1,79 @@
+<!DOCTYPE html><meta charset="utf-8"><title>PC版の地図の絵</title><style>body{margin:0;background:#000}canvas{display:block}</style><body><script src="lib.js"></script>
+<script type="module">
+// 地面（map-ground）、山と木（map-mid、透明）、霧（map-fog、透明）の3枚。駅と路線は画面の側で重ねる
+// 路線と駅のまわりは平らにし、山も置かない
+import { GEO, RAIL, WORLD } from '/pc/ui/geo.js';
+const [X0,Y0,W,H]=WORLD,D=document,mk=(w,h)=>{const c=D.createElement('canvas');c.width=w;c.height=h;return c};
+let sd=7;const rn=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+// R=路線と駅の近さ、G=川と湖、B=路盤
+const s=mk(W/2,H/2),x=s.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);x.scale(.5,.5);x.translate(-X0,-Y0);x.globalCompositeOperation='lighter';x.lineCap=x.lineJoin='round';
+const RP=RAIL.map(d=>new Path2D(d));
+x.filter='blur(38px)';x.strokeStyle='rgb(190,0,0)';x.lineWidth=120;RP.forEach(p=>x.stroke(p));for(const[a,b]of Object.values(GEO)){x.fillStyle='rgb(150,0,0)';x.beginPath();x.ellipse(a,b-20,150,110,0,0,7);x.fill()}
+x.filter='blur(7px)';x.strokeStyle='rgb(0,210,0)';
+const river=(w,...p)=>{x.lineWidth=w;x.beginPath();x.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length-1;i++){const[a,b]=p[i],[c,d]=p[i+1];x.quadraticCurveTo(a,b,(a+c)/2,(b+d)/2)}x.lineTo(...p[p.length-1]);x.stroke()};
+river(46,[700,-760],[640,-560],[760,-420],[640,-260],[690,-130],[600,110],[690,300],[590,470],[560,700],[660,860],[600,1060],[700,1300]);
+river(30,[-1480,-60],[-1240,40],[-1120,-20],[-960,120],[-840,60],[-760,210],[-870,360],[-800,640],[-560,860],[-620,1060],[-480,1300]);
+x.fillStyle='rgb(0,220,0)';for(const[a,b,c,d]of[[1330,230,130,70],[1450,190,120,58],[1500,260,90,46],[-1210,-420,150,74],[180,1080,130,56]]){x.beginPath();x.ellipse(a,b,c,d,-.15,0,7);x.fill()}
+x.filter='blur(4px)';x.strokeStyle='rgb(0,0,230)';x.lineWidth=26;RP.forEach(p=>x.stroke(p));x.filter='none';
+const base=`
+vec4 M(vec2 f){return texture2D(S,f/R);}
+vec2 WB(vec2 p){return 150.*(vec2(fb(vec3(p*1.9,1.)),fb(vec3(p*1.9,5.)))-.47)+26.*(vec2(fb(vec3(p*8.,1.)),fb(vec3(p*8.,5.)))-.47);}
+float warp(vec2 p){return fb(vec3(p*.7,3.));}
+float hgt(vec2 f){vec2 p=f/300.;vec4 m=M(f+WB(p));
+ float r=1.-abs(fb(vec3(p*1.05+warp(p)*1.3,7.))*2.-.95),r2=1.-abs(fb(vec3(p*2.7+3.,2.))*2.-.95);
+ float h=pow(clamp(r,0.,1.),3.)*.85+pow(clamp(r2,0.,1.),2.)*.30*r;h*=mix(1.,.16,smoothstep(.05,.75,M(f).r));h+=.07*fb(vec3(p*9.,4.))+.025*fb(vec3(p*26.,8.));
+ return h-.42*smoothstep(.15,.75,m.g);}
+`;
+const ground=base+`
+void main(){vec2 f=gl_FragCoord.xy,p=f/300.;vec4 m=M(f+WB(p)),mr=M(f);float e=2.2,h=hgt(f);
+ vec3 n=normalize(vec3(h-hgt(f+vec2(e,0)),h-hgt(f+vec2(0,e)),e/105.)),L=normalize(vec3(-.62,.55,.55));float l=max(dot(n,L),0.),sl=1.-n.z;
+ float g=fb(vec3(p*2.2,12.)),g2=fb(vec3(p*11.,5.));
+ vec3 al=mix(vec3(.128,.082,.069),vec3(.090,.070,.074),smoothstep(.35,.62,g));al=mix(al,vec3(.20,.155,.125),smoothstep(.45,.95,h));al*=.65+.7*g2;
+ vec3 c=al*(vec3(1.35,1.10,.86)*l*1.55+vec3(.22,.15,.17));c*=mix(1.,.62,sl);
+ // 地割れの奥の、消えかけた火
+ float cr=abs(fb(vec3(p*3.1+7.,6.))-.5);c+=vec3(.55,.17,.05)*smoothstep(.012,.0,cr)*smoothstep(.50,.66,g)*(1.-smoothstep(.2,.6,m.r))*.55;
+ // 黒い水。月の照り返し
+ float w=smoothstep(.34,.46,m.g);float rp=fb(vec3(f*vec2(.018,.075),2.));vec3 wa=vec3(.018,.020,.028)+vec3(.30,.27,.24)*pow(rp,3.5)*1.1;c=mix(c,wa,w);c+=vec3(.42,.32,.22)*smoothstep(.10,.0,abs(m.g-.36))*.16;
+ // 路盤
+ c=mix(c,vec3(.060,.040,.036)*(.6+.9*g2),smoothstep(.25,.8,mr.b)*.72);
+ vec2 s=f/R;vec2 q=abs(s-.5)*2.;float v=smoothstep(1.02,.62,q.x)*smoothstep(1.02,.55,q.y);c=mix(vec3(.030,.021,.022),c,.12+.88*v);
+ c+=vec3(.10,.045,.028)*exp(-dot((s-vec2(.40,.62))*vec2(1.6,2.),(s-vec2(.40,.62))*vec2(1.6,2.))*3.)*.35;
+ gl_FragColor=vec4(etch(tone(c*1.02),vec2(f.x,R.y-f.y)),1.);}
+`;
+const fog=`
+void main(){vec2 f=gl_FragCoord.xy,p=f/R.y*4.;vec4 m=texture2D(S,f/R);float a=fb(vec3(p*vec2(1.,1.7)+fb(vec3(p*1.3,2.))*1.4,1.)),b=fb(vec3(p*2.6,8.));vec2 q=abs(f/R-.5)*2.;
+ float d=smoothstep(.46,.80,a+.16*b)*mix(1.,.35,smoothstep(.1,.7,m.r))+.55*smoothstep(.55,1.1,max(q.x,q.y))*b;gl_FragColor=vec4(mix(vec3(.20,.125,.115),vec3(.36,.27,.24),b),clamp(d*.62,0.,.8));}
+`;
+const want=(new URLSearchParams(location.search).get('only')||'ground,mid,fog').split(',');
+if(want.includes('ground'))render({w:W,h:H,body:ground,sil:s,name:'map-ground.webp',q:.80});
+if(want.includes('fog'))render({w:W/3,h:H/3,body:fog,sil:s,name:'map-fog.webp',q:.72});
+if(want.includes('mid')){
+ const c=mk(W,H),g=c.getContext('2d');D.body.append(c);g.translate(-X0,-Y0);g.lineJoin=g.lineCap='round';
+ // 路線までの距離
+ const P=[];for(const d of RAIL){const e=D.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',d);const n=e.getTotalLength();for(let i=0;i<=n;i+=16){const q=e.getPointAtLength(i);P.push([q.x,q.y])}}
+ const px=x.getImageData(0,0,s.width,s.height).data,wet=(a,b)=>[[0,0],[45,0],[-45,0],[0,40],[0,-40]].some(([i,j])=>px[(Math.round((b+j-Y0)/2)*s.width+Math.round((a+i-X0)/2))*4+1]>40);
+ const free=(a,b,rx,up)=>{for(const[u,v]of P)if(Math.abs(u-a)<rx+26&&v>b-up-18&&v<b+34)return 0;for(const[u,v]of Object.values(GEO))if(Math.abs(u-a)<rx+175&&b>v-190&&b-up<v+95)return 0;for(let i=-1;i<=1;i++)if(wet(a+i*rx*.8,b))return 0;return a-rx>X0+20&&a+rx<X0+W-20&&b-up>Y0+20&&b<Y0+H-30};
+ const it=[],far=(a,b,r)=>it.every(q=>Math.hypot((q.a-a),(q.b-b)*1.5)>r+q.r);
+ for(let k=0;k<9000&&it.length<330;k++){const a=X0+rn()*W,b=Y0+rn()*H,z=rn(),t=it.length<62?'m':z<.62?'t':z<.95?'r':'h';const w=t==='m'?95+rn()*95:t==='h'?40:t==='t'?34:30,u=t==='m'?w*(.85+rn()*.4):t==='h'?90:t==='t'?74:26;
+  if(free(a,b,w,u)&&far(a,b,t==='m'?w*.62:w*.8))it.push({a,b,w,u,t,r:t==='m'?w*.62:w*.8,s:Math.floor(rn()*1e6)+1})}
+ it.sort((p,q)=>p.b-q.b);
+ const line=(q,w,c)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();q.forEach(([a,b],i)=>i?g.lineTo(a,b):g.moveTo(a,b));g.stroke()};
+ function mount({a,b,w,u}){ // 稜線を折れ線で作り、月と反対の右側を線で刻む
+  const n=9,px=a+(rn()-.5)*w*.35,l=[],r=[];for(let i=0;i<=n;i++){const k=i/n;l.push([px+(a-w-px)*k+(rn()-.5)*w*.10*(i&&i<n?1:0),b-u*Math.pow(1-k,1.25)+(rn()-.5)*u*.09*(i&&i<n?1:0)]);r.push([px+(a+w-px)*k+(rn()-.5)*w*.10*(i&&i<n?1:0),b-u*Math.pow(1-k,1.15)+(rn()-.5)*u*.09*(i&&i<n?1:0)])}
+  const sp=[[px,b-u]];for(let i=1;i<=6;i++)sp.push([px+(i%2?1:-.6)*w*.11+(rn()-.5)*w*.08+w*.10*i/6,b-u+u*i/6*.98]);
+  const G=g.createLinearGradient(0,b-u,0,b);G.addColorStop(0,'#594339');G.addColorStop(.55,'#2f211e');G.addColorStop(1,'#1a111000');
+  const K=g.createLinearGradient(0,b-u,0,b);K.addColorStop(0,'#1c1212');K.addColorStop(.6,'#150d0d');K.addColorStop(1,'#120b0b00');
+  g.fillStyle=G;g.beginPath();[...l].reverse().concat(sp.slice(1)).forEach(([p,q],i)=>i?g.lineTo(p,q):g.moveTo(p,q));g.fill();
+  g.fillStyle=K;g.beginPath();[...r].reverse().concat(sp.slice(1)).forEach(([p,q],i)=>i?g.lineTo(p,q):g.moveTo(p,q));g.fill();
+  g.save();g.beginPath();[...l].reverse().concat(r.slice(1)).forEach(([p,q],i)=>i?g.lineTo(p,q):g.moveTo(p,q));g.clip();
+  for(let i=0;i<w/5;i++){const k=rn(),y=b-u*(1-k),h=u*(.16+rn()*.2),sx=px+(a+w-px)*k*rn();line([[sx,y],[sx+h*.55,y+h]],1.7,'rgba(4,2,2,.55)')}
+  for(let i=0;i<w/9;i++){const k=rn()*.75,y=b-u*(1-k),h=u*(.10+rn()*.16),sx=px-(px-a+w)*k*(.25+rn()*.6);line([[sx,y],[sx-h*.6,y+h]],1.6,'rgba(196,158,118,.30)')}
+  g.restore();
+  g.save();g.globalAlpha=.9;line(l.slice(0,7),3,'rgba(214,178,136,.55)');line(r.slice(0,7),2.2,'rgba(8,4,4,.9)');line(sp.slice(0,5),1.8,'rgba(8,4,4,.7)');g.restore()}
+ function br(a,b,an,len,w,d){const q=[[a,b]];for(let i=0;i<4;i++){an+=(rn()-.5)*.5;a+=Math.cos(an)*len/4;b+=Math.sin(an)*len/4;q.push([a,b])}line(q,w,'#0b0707');if(d)for(const k of[-1,1])br(a,b,an+k*(.35+rn()*.5),len*.62,w*.6,d-1);if(d>1)br(...q[2],an+(rn()<.5?-1:1)*.9,len*.5,w*.5,d-2)}
+ const shade=(a,b,w)=>{const G=g.createRadialGradient(a,0,0,a,0,w);G.addColorStop(0,'rgba(4,2,2,.6)');G.addColorStop(1,'rgba(4,2,2,0)');g.save();g.translate(0,b);g.scale(1,.28);g.fillStyle=G;g.fillRect(a-w,-w,2*w,2*w);g.restore()};
+ for(const o of it){sd=o.s;if(o.t==='m')mount(o);else if(o.t==='t'){shade(o.a,o.b,34);const m=1+Math.floor(rn()*3);for(let i=0;i<m;i++)br(o.a+(i-(m-1)/2)*30,o.b-(i%2)*8,-1.57+(rn()-.5)*.3,24+rn()*14,4.4,3)}
+  else if(o.t==='r'){for(let i=0;i<4;i++){const a=o.a+(rn()-.5)*46,b=o.b+(rn()-.5)*14,r=6+rn()*10;shade(a,b,r*2);g.fillStyle='#2c201c';g.beginPath();g.moveTo(a-r,b);g.lineTo(a-r*.5,b-r*.9);g.lineTo(a+r*.4,b-r);g.lineTo(a+r,b);g.fill();line([[a-r,b],[a-r*.5,b-r*.9],[a+r*.4,b-r]],1.6,'rgba(200,160,120,.5)')}}
+  else{shade(o.a,o.b,60);g.fillStyle='#120b0b';g.beginPath();g.moveTo(o.a-18,o.b);g.lineTo(o.a-15,o.b-62);g.lineTo(o.a-9,o.b-54);g.lineTo(o.a-3,o.b-74);g.lineTo(o.a+4,o.b-58);g.lineTo(o.a+13,o.b-66);g.lineTo(o.a+17,o.b);g.fill();line([[o.a-18,o.b],[o.a-15,o.b-62]],2,'rgba(200,160,120,.5)');g.fillStyle='#0a0606';g.fillRect(o.a+24,o.b-26,8,26)}}
+ const u=Uint8Array.from(atob(c.toDataURL('image/webp',.82).split(',')[1]),k=>k.charCodeAt(0)),o=new XMLHttpRequest();o.open('POST','/save?name=map-mid.webp',false);o.send(u);console.log('map-mid.webp '+u.length+' 山と木 '+it.length)}
+</script>

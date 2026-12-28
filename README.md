@@ -38,6 +38,7 @@
 
 - 試し版（手元のエミュレーター用。鍵はいらない）：`node tools/preview/server.mjs` を動かし、`tools/preview/build.sh` でAPKを作って入れる。別のアプリ `app.kataribe.souba.dev` として入り、作った値段だけで動くので、本番にもK9の通知先にも触れない。`tools/preview/flow.mjs` でひと通りの操作を確かめる。Firebaseの通知は試せない
 - 挿絵の描き直し：`node tools/art/serve.mjs` を動かし、`tools/art/draw.sh hero 控え.png`（ほかに `parts`、`icon`）。`icon` でできる `assets/art/icon.webp` は `res/drawable-nodpi/ic_face.webp` に移す
+- PC版（`pc/`、作りかけ）の絵：`tools/art/serve.mjs` を `OUT=pc/ui/art` で動かし、`draw.sh` で `teller.html`（全身の語り手）、`scene.html`（風景）、`map.html`（地図の3枚）を描く。駅の位置と路線は `pc/ui/geo.js`、20駅の影絵は `stations.js`、小窓の語り手は `mini.js`。見比べは `http://localhost:8791/pc/art.html`（値段は作り物）
 - 月と雲の描き直し：`tools/art/moon.py` を変えて push すると GitHub Actions の「月を描く」が動く。成果物 `moon` に入っている `moon-*.webp` と `cloud.webp` を `assets/art/` に置く（`@2x` はPC版用）。三日月と雲の明るさ、雲の大きさは `index.html` の `.moon` で決めている
 - 見張り役：`cd watcher && npm ci && npm test`（Node 24 以上。試験で `node:sqlite` を使う）
 - 仮の端末（GitHub Actions の「仮の端末で試す」）：Android 9 で、起動、アプリを閉じたままの通知、更新、取りやめ、署名違いと欠けたファイルの拒否を試す。組み立て機の中だけで動き、本番の見張り役とKenの端末には触れない。15分ほどかかる
