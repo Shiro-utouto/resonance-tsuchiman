@@ -1,7 +1,9 @@
 import { compact, evaluate, mergeWatches, priceOf, READ_GAP } from "./logic.js";
 import { Fcm } from "./fcm.js";
+import { digest, same } from "./auth.js";
 
 const REFUSED = [401, 403, 429, 451];   // 断られたら、Kenが押し直すまで読みに行かない
+const EVENTS = 100;                     // PC用に残す知らせの数
 const QUIET_FAILS = 12;                 // 1時間続けて読めなければ、1回だけ知らせる
 
 // いま配っているアプリの版。組み立てのときに wrangler deploy --var で渡される
@@ -17,9 +19,9 @@ function sampleOf(b) {
 }
 
 export class Core {
-  // store: get/put、fetcher: fetch、clock: 今の秒
-  constructor(store, env, fetcher, clock) {
-    Object.assign(this, { store, env, fetch: fetcher, clock });
+  // store: get/put、fetcher: fetch、clock: 今の秒、history: 値段の記録（なければ残さない）
+  constructor(store, env, fetcher, clock, history = null) {
+    Object.assign(this, { store, env, fetch: fetcher, clock, history });
     this.fcm = new Fcm(env.FIREBASE_SERVICE_ACCOUNT, fetcher);
   }
 
@@ -30,7 +32,7 @@ export class Core {
     const now = this.clock(), st = await this.get("status", {});
     if (st.refused || now - (st.tried ?? 0) < READ_GAP) return "skip";
     const watches = await this.get("watches", []);
-    if (!watches.some((w) => w.on)) return "idle";   // 見張るものがなければ読まない
+    if (!this.history && !watches.some((w) => w.on)) return "idle";   // 記録も見張りもなければ読まない
     return this.read(now, st);
   }
 
@@ -50,6 +52,7 @@ export class Core {
         await this.store.put("prices", prices);
         await this.store.put("status", { tried: now, read: now, fails: 0 });
         await this.check(prices, now);
+        this.record(prices, now);
         return "read";
       }
       await r.body?.cancel?.();
@@ -60,8 +63,20 @@ export class Core {
     return "failed";
   }
 
+  // 記録は通知のあと。失敗しても、見張りと通知は続ける
+  record(prices, now) {
+    if (!this.history) return;
+    try { console.log("記録", this.history.record(prices, now), "行"); } catch (e) { console.log("記録できない", e?.message); }
+  }
+
   async check(prices, now) {
-    const { hits, watches } = evaluate(await this.get("watches", []), prices, now);
+    const { hits, events, watches } = evaluate(await this.get("watches", []), prices, now);
+    if (events.length) {     // スマホへ送る前に残す。送れなくても、PCには届く
+      const old = await this.get("events", { n: 0, list: [] });
+      const add = events.map((h, k) => ({ n: old.n + 1 + k, ...h, at: now }));
+      await this.store.put("events", { n: old.n + add.length, list: [...old.list, ...add].slice(-EVENTS) });
+      await this.store.put("watches", watches);
+    }
     const sent = [];
     for (const h of hits) {
       const r = await this.push({ kind: "hit", id: h.id, i: h.i, s: h.s, sd: h.sd, op: h.op, t: h.t, v: h.v, ...(h.u ? { u: h.u, q: h.q } : {}), at: now }, now);
@@ -88,7 +103,7 @@ export class Core {
   }
 
   // アプリからの操作。鍵の確認は index.js で済んでいる
-  async api(method, path, body) {
+  async api(method, path, body, query = {}) {
     const now = this.clock(), key = `${method} ${path}`;
     if (key === "GET /state") return [200, await this.state(now)];
     if (key === "GET /prices") {
@@ -99,12 +114,33 @@ export class Core {
     }
     if (key === "PUT /watches") {
       const w = mergeWatches(body?.watches, await this.get("watches", []));
-      if (!w) return [400, { error: "bad watches" }];
-      await this.store.put("watches", w);
-      const st = await this.get("status", {}), prices = await this.get("prices", null);
-      if (prices && now - (st.read ?? 0) < 900) await this.check(prices, now);   // もう届いているなら、すぐ知らせる
-      return [200, await this.state(now)];
+      return w ? [200, await this.save(w, now)] : [400, { error: "bad watches" }];
     }
+    // PC版。見張りは1件ずつ変え、スマホで足した分を消さない
+    if (key === "GET /pc") {
+      const ev = await this.get("events", { n: 0, list: [] }), after = Number(query.after) || 0;
+      return [200, { ...(await this.state(now)), seq: ev.n, events: ev.list.filter((e) => e.n > after), since: this.history?.since() ?? null }];
+    }
+    if (key === "PUT /watch") {
+      const old = await this.get("watches", []), k = old.findIndex((w) => w.id === Number(body?.id));
+      const w = mergeWatches(k < 0 ? [...old, body] : old.map((o, n) => (n === k ? body : o)), old);
+      return w ? [200, await this.save(w, now)] : [400, { error: "bad watch" }];
+    }
+    if (key === "POST /watch/delete") return [200, await this.save((await this.get("watches", [])).filter((w) => w.id !== Number(body?.id)), now)];
+    if (key === "GET /history") {
+      if (!this.history || !query.name) return [400, { error: "bad history" }];
+      return [200, this.history.read(query, now)];
+    }
+    // スマホが自分で作った鍵を登録する。1回だけ。同じ鍵をもう一度送るのはよい
+    if (key === "PUT /key") {
+      if (this.env.KEY_OPEN !== "1") return [403, { error: "closed" }];
+      if (!/^[0-9a-f]{64}$/.test(body?.key ?? "")) return [400, { error: "bad key" }];
+      const h = await digest(body.key), reg = await this.get("phoneKey", "");
+      if (reg && !same(reg, h)) return [409, { error: "taken" }];
+      if (!reg) await this.store.put("phoneKey", h);
+      return [200, { ok: true }];
+    }
+    if (key === "POST /key/reset") { await this.store.put("phoneKey", ""); return [200, { ok: true }]; }
     if (key === "PUT /token") {
       if (typeof body?.token !== "string" || body.token.length < 20 || body.token.length > 4096) return [400, { error: "bad token" }];
       await this.store.put("token", body.token);
@@ -118,6 +154,13 @@ export class Core {
       return [200, await this.state(now)];
     }
     return [404, { error: "not found" }];
+  }
+
+  async save(watches, now) {
+    await this.store.put("watches", watches);
+    const st = await this.get("status", {}), prices = await this.get("prices", null);
+    if (prices && now - (st.read ?? 0) < 900) await this.check(prices, now);   // もう届いているなら、すぐ知らせる
+    return this.state(now);
   }
 
   async state(now) {

@@ -23,7 +23,7 @@ jobs:
         run: bash tools/check_secrets.sh
 
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 24 }
 
       - name: 見張り役を確かめる
         working-directory: watcher

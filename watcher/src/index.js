@@ -1,19 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
 import { Core, release } from "./core.js";
+import { History } from "./history.js";
+import { may, roleOf } from "./auth.js";
+import names from "../../android/app/src/main/assets/names.json";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-
-async function allowed(request, key) {
-  if (!key || key.length < 32) return false;   // 鍵が入っていないうちは、だれも通さない
-  const h = (s) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  const [a, b] = await Promise.all([h(request.headers.get("authorization") ?? ""), h(`Bearer ${key}`)]);
-  return crypto.subtle.timingSafeEqual(a, b);
-}
 
 export class WatcherObject extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.core = new Core(ctx.storage, env, (u, o) => fetch(u, o), () => Math.floor(Date.now() / 1000));
+    let history = null;
+    try { history = new History(ctx.storage.sql, names.items); } catch (e) { console.log("記録を始められない", e?.message); }   // 記録がなくても、見張りは続ける
+    this.core = new Core(ctx.storage, env, (u, o) => fetch(u, o), () => Math.floor(Date.now() / 1000), history);
     this.line = Promise.resolve();
   }
   // 見張りの更新と5分ごとの確認が重ならないよう、1つずつ順番に行う
@@ -23,7 +21,8 @@ export class WatcherObject extends DurableObject {
     return run;
   }
   tick() { return this.queue(async () => { const r = await this.core.tick(); await this.core.announce(); return r; }); }
-  api(method, path, body) { return this.queue(() => this.core.api(method, path, body)); }
+  api(method, path, body, query) { return this.queue(() => this.core.api(method, path, body, query)); }
+  phoneKey() { return this.core.get("phoneKey", ""); }
 }
 
 const watcher = (env) => env.WATCHER.get(env.WATCHER.idFromName("ken"));
@@ -31,8 +30,10 @@ const watcher = (env) => env.WATCHER.get(env.WATCHER.idFromName("ken"));
 export default {
   async scheduled(event, env) { console.log("tick", await watcher(env).tick()); },
   async fetch(request, env) {
-    if (!(await allowed(request, env.APP_KEY))) return json(401, { error: "no" });
-    const path = new URL(request.url).pathname, app = release(env);
+    const url = new URL(request.url), path = url.pathname, app = release(env);
+    const role = await roleOf(request.headers.get("authorization"), env, () => watcher(env).phoneKey());
+    if (!role) return json(401, { error: "no" });
+    if (!may(role, request.method, path)) return json(403, { error: "not allowed" });
     if (request.method === "GET" && path === "/update") return json(200, app ?? {});
     if (request.method === "GET" && path === "/update/apk") {
       const file = app && await env.UPDATE.fetch(new Request(`https://update.local/app-${app.code}.apk`));
@@ -45,7 +46,7 @@ export default {
       if (text.length > 20000) return json(413, { error: "too big" });
       try { body = text ? JSON.parse(text) : null; } catch { return json(400, { error: "bad json" }); }
     }
-    const [status, out] = await watcher(env).api(request.method, path, body);
+    const [status, out] = await watcher(env).api(request.method, path, body, Object.fromEntries(url.searchParams));
     return json(status, out);
   },
 };

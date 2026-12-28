@@ -10,10 +10,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+      - name: 見張り役の住所を調べる
+        id: watcher
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash tools/where.sh
       - name: 見張り役が相場を読めるか
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          SERVER_URL: https://kataribe-souba.ninten2017.workers.dev
+          SERVER_URL: ${{ steps.watcher.outputs.url }}
         run: node tools/check_live.mjs
       - name: APKの署名と対応するAndroid
         if: always()

@@ -1,0 +1,59 @@
+# 見張り役だけを置き直す。配っているAPKは同じ版のまま載せ直すので、スマホに更新の知らせは行かない。
+name: 見張り役だけ置く
+on:
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: スマホの鍵の登録をやり直す（ふだんは選ばない）
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: build
+jobs:
+  watcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: 見張り役を確かめる
+        working-directory: watcher
+        run: npm ci && npm test
+      - name: 見張り役の住所を調べる
+        id: watcher
+        run: bash tools/where.sh
+      - name: いま配っているAPKを取り、同じ版のまま見張り役を置く
+        working-directory: watcher
+        env:
+          URL: ${{ steps.watcher.outputs.url }}
+          PC_KEY: ${{ secrets.PC_KEY }}
+        run: |
+          set -euo pipefail
+          APP_KEY=$(node ../tools/derive.mjs app); echo "::add-mask::$APP_KEY"
+          ADMIN_KEY=$(node ../tools/derive.mjs admin); echo "::add-mask::$ADMIN_KEY"
+          curl -fsS -H "Authorization: Bearer $APP_KEY" "$URL/update" -o /tmp/now.json
+          NO=$(jq -r '.code // empty' /tmp/now.json); SIZE=$(jq -r '.size // empty' /tmp/now.json); SHA=$(jq -r '.sha256 // empty' /tmp/now.json)
+          if ! [[ "$NO" =~ ^[0-9]+$ && "$SIZE" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{64}$ ]]; then echo "::error::いま配っている版が分からない。置かずに止める。"; exit 1; fi
+          curl -fsS -H "Authorization: Bearer $APP_KEY" "$URL/update/apk" -o "update/app-$NO.apk"
+          echo "$SHA  update/app-$NO.apk" | sha256sum -c --quiet || { echo "::error::取ったAPKの中身が違う。置かずに止める。"; exit 1; }
+          npx wrangler deploy --var "APP_CODE:$NO" --var "APP_SIZE:$SIZE" --var "APP_SHA256:$SHA" > /tmp/deploy.log 2>&1 || { cat /tmp/deploy.log; exit 1; }
+          grep -qF "$URL" /tmp/deploy.log || { echo "::error::見張り役の住所が、いつもと違う。"; exit 1; }
+          export APP_KEY ADMIN_KEY
+          node -e 'const e=process.env,o={APP_KEY:e.APP_KEY,ADMIN_KEY:e.ADMIN_KEY,FIREBASE_SERVICE_ACCOUNT:e.FIREBASE_SERVICE_ACCOUNT};if(e.PC_KEY)o.PC_KEY=e.PC_KEY;process.stdout.write(JSON.stringify(o))' | npx wrangler secret bulk
+          echo "版 0.$NO のまま置いた"
+      - name: スマホの鍵の登録をやり直す
+        if: inputs.reset
+        env:
+          URL: ${{ steps.watcher.outputs.url }}
+        run: |
+          set -euo pipefail
+          ADMIN_KEY=$(node tools/derive.mjs admin); echo "::add-mask::$ADMIN_KEY"
+          curl -fsS -X POST -H "Authorization: Bearer $ADMIN_KEY" "$URL/key/reset"

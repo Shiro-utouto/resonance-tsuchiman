@@ -6,8 +6,9 @@ export const MAX_WATCHES = 50;
 
 const isId = (x) => typeof x === "string" && /^\d{1,12}$/.test(x);
 
-// 相場チェッカーの答えを {buy:{駅:{商品:[値段,更新時刻,パーセント]}}, sell:{...}} に縮める。
+// 相場チェッカーの答えを {buy:{駅:{商品:[値段,更新時刻,パーセント,上がり下がり]}}, sell:{...}} に縮める。
 // パーセントは相場チェッカーの画面に出る数字と同じ（quota の100倍を丸めたもの）。分からなければ付けない。
+// 上がり下がりは is_rise（1 上がり、0 下がり）。パーセントが分かるときだけ、その後ろに付ける。
 // 向きはプレイヤーから見たもの。sellItems は駅が売る品なので「買う値段」、buyItems は「売る値段」。
 export function compact(body, now) {
   if (!body || !Array.isArray(body.stations) || !body.stations.length) throw new Error("empty");
@@ -21,7 +22,8 @@ export function compact(body, now) {
         const id = String(it?.itemId), price = Number(it?.price), ti = Number(it?.ti);
         if (!isId(id) || !(price > 0) || !(ti > 0) || now - ti > STALE) continue;
         const pct = Math.round(Number(it.quota) * 100);
-        (out[side][st.stationId] ??= {})[id] = [Math.round(price * 100) / 100, ti, ...(pct > 0 && pct < 1e4 ? [pct] : [])];
+        const rise = it.is_rise === undefined || it.is_rise === null ? [] : [Number(it.is_rise) > 0 ? 1 : 0];
+        (out[side][st.stationId] ??= {})[id] = [Math.round(price * 100) / 100, ti, ...(pct > 0 && pct < 1e4 ? [pct, ...rise] : [])];
         n++;
       }
     }
@@ -41,18 +43,22 @@ export const valueOf = (w, p) => (w.u === "pct" ? p?.[2] : p?.[0]);
 export const reached = (w, price) => (w.op === "ge" ? price >= w.t : price <= w.t);
 
 // 新しく目標に届いた見張りを返す。値段が分からないときは、前の状態のまま何もしない。
-// hit は「もう知らせた」の印。目標から外れると消えるので、また届けば知らせる。
+// hit は「スマホへもう知らせた」、ev は「PC用の知らせにもう残した」の印。片方の失敗がもう片方に響かないよう、分けて持つ。
+// 目標から外れるとどちらも消えるので、また届けば知らせる。
+const off = ({ ev, ...w }) => ({ ...w, hit: 0 });
 export function evaluate(watches, prices, now) {
-  const hits = [], next = [];
+  const hits = [], events = [], next = [];
   for (const w of watches) {
-    if (!w.on) { next.push({ ...w, hit: 0 }); continue; }
+    if (!w.on) { next.push(off(w)); continue; }
     const p = priceOf(prices, w, now), v = valueOf(w, p);
     if (v === undefined) { next.push(w); continue; }
-    if (!reached(w, v)) { next.push({ ...w, hit: 0 }); continue; }
-    if (!w.hit) hits.push({ id: w.id, i: w.i, s: w.s, sd: w.sd, op: w.op, t: w.t, v: p[0], ti: p[1], ...(w.u ? { u: w.u, q: v } : {}) });
-    next.push(w);
+    if (!reached(w, v)) { next.push(off(w)); continue; }
+    const h = { id: w.id, i: w.i, s: w.s, sd: w.sd, op: w.op, t: w.t, v: p[0], ti: p[1], ...(w.u ? { u: w.u, q: v } : {}) };
+    if (!w.hit) hits.push(h);
+    if (!(w.ev ?? w.hit)) events.push(h);   // ev のない前からの見張りは、hit と同じとみなす
+    next.push({ ...w, ev: 1 });
   }
-  return { hits, watches: next };
+  return { hits, events, watches: next };
 }
 
 // アプリから届いた見張りの一覧を確かめる。条件が変わっていないものは「もう知らせた」の印を引き継ぐ。
@@ -66,7 +72,7 @@ export function mergeWatches(input, old) {
     if (w.u && (w.u !== "pct" || !Number.isInteger(w.t) || w.t > 999)) return null;
     seen.add(w.id);
     const o = old.find((o) => o.id === w.id);
-    if (o && w.on && o.on && ["i", "s", "sd", "op", "t", "u"].every((k) => o[k] === w[k])) w.hit = o.hit;
+    if (o && w.on && o.on && ["i", "s", "sd", "op", "t", "u"].every((k) => o[k] === w[k])) { w.hit = o.hit; if (o.ev !== undefined) w.ev = o.ev; }
     out.push(w);
   }
   return out;
