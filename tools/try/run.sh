@@ -96,8 +96,8 @@ want "版は101のまま" test "$(ver)" = 101
 code() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "authorization: Bearer $3" ${4:+--data "$4"} "http://127.0.0.1:8787$2"; }
 moon() { echo "{\"id\":$1,\"i\":\"84700003\",\"s\":\"$2\",\"sd\":\"sell\",\"op\":\"ge\",\"t\":$3,\"on\":$4}"; }
 api PUT /watches "{\"watches\":[$(moon 1 83000006 2400 1),$(moon 2 83000006 2500 1),$(moon 3 83000006 2700 1),$(moon 4 83000006 4000 1),$(moon 5 83000001 2400 1),$(moon 6 83000006 2600 0)]}" > /dev/null
-adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 8; shot moon-1
-want "もうすぐ、と出る" ui wait もうすぐ 15; want "値段なし、と出る" ui wait 値段なし 15
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity
+want "もうすぐ、と出る" ui wait もうすぐ 15; want "値段なし、と出る" ui wait 値段なし 15; sleep 2; shot moon-1
 adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-2; adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-3
 
 # 鍵の登録：開けるまでは配った鍵のまま。開けると自分の鍵に替わり、配った鍵では書き換えられない
