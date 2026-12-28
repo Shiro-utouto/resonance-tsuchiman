@@ -62,7 +62,11 @@ section{padding:6px 14px 0}
 /* 見張りの札 */
 button.leaf{padding:22px 24px 20px 16px}
 .watch{display:grid;grid-template-columns:52px minmax(0,1fr) auto;grid-gap:0 10px;align-items:center}
-.watch svg{grid-row:1/4;align-self:center;grid-column:1;width:54px;height:54px;overflow:visible}
+.watch .moon{grid-row:1/4;align-self:center;grid-column:1;position:relative;width:54px;height:54px}
+.moon img{position:absolute;left:-7px;top:-7px;width:68px;height:68px}
+.moon .far{filter:brightness(1.75)}
+.moon .cloud{left:-17px;top:-9px;width:80px;height:72px;filter:brightness(1.9)}
+.moon .ring{position:absolute;left:-15px;top:-15px;width:84px;height:84px;background:radial-gradient(closest-side,#e0301f99 45%,#b0181666 65%,transparent)}
 .watch h3{font-size:20px;line-height:1.3;color:#f6ead0}
 .watch .st{grid-column:2/4;font-size:14px;line-height:1.45;color:var(--dust);padding-top:3px}
 .watch .tag{display:inline-block;margin-right:7px;padding:0 6px;border:1px solid #6d5038;font-size:12px;line-height:18px;color:#d0ab7a}
@@ -77,7 +81,7 @@ button.leaf{padding:22px 24px 20px 16px}
 .watch .hit{color:var(--flame);text-shadow:0 0 12px #f2903c88}
 .lit .now{color:#ffd592;text-shadow:0 0 18px #f2903c66}
 .rest{opacity:.55}
-.lit .mh{animation:swell 4.2s ease-in-out infinite}
+.lit .ring{animation:swell 4.2s ease-in-out infinite}
 .cin{animation:cin .9s ease-out both}.cout{animation:cout .9s ease-in both}
 @keyframes swell{0%,100%{opacity:.62}50%{opacity:1}}
 @keyframes cin{from{opacity:0;transform:translateX(-26px)}}
@@ -183,13 +187,6 @@ nav [aria-current=page]::before{content:"";position:absolute;top:-4px;left:50%;w
   <i style="left:58%;top:62%;--dx:-18px"></i><i style="left:70%;top:58%;--dx:14px;animation-delay:2.1s;animation-duration:8s"></i><i style="left:81%;top:64%;--dx:22px;animation-delay:3.7s"></i><i style="left:64%;top:66%;--dx:-30px;animation-delay:5s;animation-duration:9s"></i>
   <div class="say"><h1 id="ttl">相場の見張り</h1><p id="sub"></p></div>
  </div>
- <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <radialGradient id="lune" cx=".62" cy=".36" r=".75"><stop offset="0" stop-color="#fff3d2"/><stop offset=".55" stop-color="#e6c48d"/><stop offset="1" stop-color="#a87a48"/></radialGradient>
-  <radialGradient id="blood" cx=".6" cy=".36" r=".78"><stop offset="0" stop-color="#ff9a6c"/><stop offset=".45" stop-color="#d63a2c"/><stop offset="1" stop-color="#75101a"/></radialGradient>
-  <radialGradient id="glow"><stop offset=".3" stop-color="#ffcf86" stop-opacity=".42"/><stop offset="1" stop-color="#ffcf86" stop-opacity="0"/></radialGradient>
-  <radialGradient id="rglow"><stop offset=".3" stop-color="#ff4a34" stop-opacity=".75"/><stop offset="1" stop-color="#d01c22" stop-opacity="0"/></radialGradient>
-  <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f7d72"/><stop offset="1" stop-color="#3b2f2e"/></linearGradient>
- </defs></svg>
 
  <section id="v-list">
   <div class="err upd" id="upd" role="status" hidden><p></p><button class="btn" data-a="inst">新しい版に入れ替える</button></div>
@@ -289,8 +286,7 @@ const ICON='<img src="art/face.webp" alt="">';
 // 目標に近いほど月が満ち、届くと赤い満月になる。形は途中を作らず、遠い（far）、近い（near、差が15%以内）、もうすぐ（soon、5%以内）、届いた（hit）の4つ
 // 値段が分からない（none）ときは輪郭だけ。休ませると雲が隠す。cloud は 'cin'（隠す途中）、'cout'（晴れる途中）
 const phase=(w,v,hit)=>v===null?'none':hit?'hit':Math.abs(v-w.t)/w.t<=.05?'soon':Math.abs(v-w.t)/w.t<=.15?'near':'far';
-const LIT={far:'M27 8A19 19 0 0 1 27 46A14.500 19 0 0 0 27 8Z',near:'M27 8A19 19 0 0 1 27 46Z',soon:'M27 8A19 19 0 0 1 27 46A12 19 0 0 1 27 8Z',hit:'M27 8A19 19 0 0 1 27 46A19 19 0 0 1 27 8Z'};
-const moon=(k,on,cloud,ms)=>{const hit=k==='hit'&&on;return `<svg viewBox="4 4 46 46" aria-hidden="true">${on&&k!=='none'?`<circle class="mh" cx="27" cy="27" r="${hit?35:k==='soon'?31:28}" fill="url(#${hit?'rglow':'glow'})"/>`:''}<circle cx="27" cy="27" r="19" fill="#171011" stroke="#8a6a48" stroke-width="1"${k==='none'?' stroke-dasharray="3 3.500"':''}/>${LIT[k]?`<path d="${LIT[k]}" fill="url(#${hit?'blood':'lune'})"/><g fill="#3a1a12" fill-opacity=".2"><circle cx="37" cy="20" r="3.200"/><circle cx="35" cy="34" r="4.200"/><circle cx="40.500" cy="28" r="1.800"/>${k==='soon'||k==='hit'?'<circle cx="24" cy="17" r="2.600"/><circle cx="22" cy="31" r="3.600"/>':''}</g>`:''}${!on||cloud==='cout'?`<g class="${cloud||''}" style="animation-delay:${-ms||0}ms"><g transform="translate(-1.500 -7) scale(1.060)"><path d="M3 37c-5-1-5-9 2-10 1-7 11-9 15-4 4-6 15-5 17 2 6-2 12 2 11 7 5 1 5 8-1 9H8c-3 0-5-2-5-4z" fill="url(#fog)" stroke="#a08c7c" stroke-opacity=".55" stroke-width=".8"/><path d="M13 47c-4 0-5-6 0-7 2-4 9-4 11-1 4-3 10-1 10 3 5-1 7 5 2 5z" fill="#2a2122" stroke="#8a786c" stroke-opacity=".45" stroke-width=".7"/></g></g>`:''}</svg>`};
+const moon=(k,on,cloud,ms)=>`<span class="moon" aria-hidden="true">${on&&k==='hit'?'<i class="ring"></i>':''}<img class="${k}" src="art/moon-${k}.webp" alt="">${!on||cloud==='cout'?`<img src="art/cloud.webp" alt="" class="cloud ${cloud||''}" style="animation-delay:${-ms||0}ms">`:''}</span>`;
 let flip={id:0,at:0};   // 休ませた、再開した見張り。雲が動くのはそのときの1回だけ
 const cloudOf=w=>{const ms=Date.now()-flip.at;return flip.id===w.id&&ms<900?[w.on?'cout':'cin',ms]:['',0]};
 
