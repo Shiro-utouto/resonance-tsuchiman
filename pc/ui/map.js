@@ -60,7 +60,7 @@ export function makeMap(host, names, onPick) {
       tree.insert(pick.b); if (pick.far) { const b = pick.b, up = b.minY < y; lines += `<path d="M${x.toFixed(1)} ${(up ? y - bh : y + 4).toFixed(1)}L${Math.max(b.minX + 8, Math.min(b.maxX - 8, x)).toFixed(1)} ${(up ? b.maxY : b.minY + 2).toFixed(1)}"/>`; }
       out += `<button class="tag ${pick.c}${one ? " one" : ""}${off ? " off" : ""}${s === data.sel ? " on" : ""}" data-s="${s}" style="left:${pick.b.minX.toFixed(1)}px;top:${pick.b.minY.toFixed(1)}px;width:${(pick.b.maxX - pick.b.minX).toFixed(1)}px" aria-label="${esc(nm)} ${esc(pr)}${off ? " 行けない駅" : ""}">${pick.q ? "" : `<b>${esc(nm)}</b>`}<span>${pr}</span>${more && !pick.q ? `<small>${pct(o.q, o.rise)} ${hm(o.ti)}</small>` : ""}</button><i class="hot" data-s="${s}" style="left:${(x - bw).toFixed(1)}px;top:${(y - bh).toFixed(1)}px;width:${(2 * bw).toFixed(1)}px;height:${(bh + 12 * k).toFixed(1)}px"></i>`;
     }
-    const f = document.activeElement?.closest?.(".tags") ? document.activeElement.dataset.s : null; tags.innerHTML = `<svg class="lead">${lines}</svg>${out}`; if (f) tags.querySelector(`button[data-s="${f}"]`)?.focus({ preventScroll: true });
+    const f = document.activeElement?.closest?.(".tags") ? document.activeElement.dataset.s : null; tags.innerHTML = `<svg class="wires">${lines}</svg>${out}`; if (f) tags.querySelector(`button[data-s="${f}"]`)?.focus({ preventScroll: true });
     fx?.again();
   }
   tags.addEventListener("click", (e) => { const s = e.target.closest("[data-s]")?.dataset.s; if (s) onPick(s); });

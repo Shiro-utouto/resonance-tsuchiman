@@ -30,6 +30,8 @@ jobs:
         run: npm ci --no-audit --no-fund && npm test && node build.mjs
       - name: アプリを動かして確かめる（作り物の値段）
         run: node tools/pc/app.mjs "$RUNNER_TEMP/app"
+      - name: 本物のマウスで押して、巻いて確かめる
+        run: node tools/pc/shots.mjs "$RUNNER_TEMP/press" press
       - name: 組み立てる（更新を試すため、1つ前の番号でも作る）
         working-directory: pc
         run: |

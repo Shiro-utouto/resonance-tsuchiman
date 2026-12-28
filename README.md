@@ -90,7 +90,7 @@ node tools/pc/server.mjs
 
 - 普通の画面は http://localhost:8790/ 、小窓は http://localhost:8790/widget.html
 - 場面を変える：`/reset?case=full`（ほかに wait、empty、many、long、down、key、refused、noprice）。5分後へ進める：`/next`
-- 計算の試験：`cd pc && npm test`。写真と操作の試験：`node pc/build.mjs` の後に `node tools/pc/shots.mjs 置き場 look`（ほかに act、size。Edgeを使う）
+- 計算の試験：`cd pc && npm test`。写真と操作の試験：`node pc/build.mjs` の後に `node tools/pc/shots.mjs 置き場 look`（ほかに act、size、press。Edgeを使う。press は本物のマウスと同じ道で押す。画面を変えたら必ず通す）
 
 ## PC版のアプリ（Electron）
 
