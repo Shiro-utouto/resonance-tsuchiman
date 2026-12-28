@@ -29,7 +29,7 @@
 - `watcher/src/`：`index.js` 入口と鍵の確認、`core.js` 見張りと通知とアプリからの操作、`logic.js` 値段の判定、`fcm.js` Firebaseへの送信
 - `android/app/src/main/java/app/kataribe/souba/`：`MainActivity` 画面と端末のつなぎ、`Api` 見張り役との通信、`Key` 自分の鍵と登録、`Notify` 通知、`Update`・`UpdateReceiver` 自動更新、`Quiet` 静かな時間（端末の時計の時間帯）
 - 画面は `assets/index.html` 1枚で、端末の機能は `window.Native` から呼ぶ。Android 9 の古い WebView でも動く書き方にする（`?.` や `??` は使わない。`button` に `display:grid` は効かないので flex で並べる。書体の `format("woff2")` は引用符がないと読まれない）
-- 絵は `assets/art/`。挿絵、板、羊皮紙、赤いボタン、語り手の顔は `tools/art/` の自作のシェーダーで描いたもので、外の素材は使っていない
+- 絵は `assets/art/`。挿絵、板、羊皮紙、赤いボタン、語り手の顔は `tools/art/` の自作のシェーダーで描いたもので、外の素材は使っていない。月と雲は `tools/art/moon.py` で描いた自作の絵
 - 見た目の決まり：地は暗い革の板と金の細い枠。羊皮紙は語り手の言葉と誓いの文だけ、赤いボタンは画面の主な操作だけに使う。目標までの近さは月の満ち欠けで見せる（遠い 三日月、差が15%以内 半月、5%以内 満ちかけ、届いた 赤い満月、休み 雲に隠れる、値段なし 輪郭だけ）。光が脈打つのは目標に届いた見張りだけ（重くなるため）
 - 外の文字を増やすときは `assets/fonts/fonts.css` の範囲にあるか確かめる（書体は使う字だけに絞ってある）
 - 自動更新：アプリは開いたとき（30分に1回まで）と設定の「新しい版を探す」で `/update` を見て、`/update/apk` を落とす。大きさ、SHA-256、アプリ名、版の番号、署名を確かめてから、端末の確認画面を出す。どちらの住所もアプリの鍵がないと 401 になる
@@ -38,6 +38,7 @@
 
 - 試し版（手元のエミュレーター用。鍵はいらない）：`node tools/preview/server.mjs` を動かし、`tools/preview/build.sh` でAPKを作って入れる。別のアプリ `app.kataribe.souba.dev` として入り、作った値段だけで動くので、本番にもK9の通知先にも触れない。`tools/preview/flow.mjs` でひと通りの操作を確かめる。Firebaseの通知は試せない
 - 挿絵の描き直し：`node tools/art/serve.mjs` を動かし、`tools/art/draw.sh hero 控え.png`（ほかに `parts`、`icon`）。`icon` でできる `assets/art/icon.webp` は `res/drawable-nodpi/ic_face.webp` に移す
+- 月と雲の描き直し：GitHub Actions の `moon.yml` を動かすと `tools/art/moon.py` が描く。できた `moon-*.webp` と `cloud.webp` を `assets/art/` に置く（`@2x` はPC版用）。三日月と雲の明るさ、雲の大きさは `index.html` の `.moon` で決めている
 - 見張り役：`cd watcher && npm ci && npm test`（Node 24 以上。試験で `node:sqlite` を使う）
 - 仮の端末（GitHub Actions の「仮の端末で試す」）：Android 9 で、起動、アプリを閉じたままの通知、更新、取りやめ、署名違いと欠けたファイルの拒否を試す。組み立て機の中だけで動き、本番の見張り役とKenの端末には触れない。15分ほどかかる
 - 本番（「確かめる」）：見張り役が相場を読めるか、版の配布、署名を見る。端末には何も送らない
