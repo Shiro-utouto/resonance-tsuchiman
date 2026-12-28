@@ -40,7 +40,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           # 上書きで入れられるよう、どの版も同じ署名か（証明書の指紋は秘密ではない）
-          for T in $(gh release list --limit 5 --json tagName --jq '.[].tagName'); do
+          for T in $(gh release list --limit 20 --json tagName --jq '[.[].tagName | select(startswith("build-"))][:5][]'); do
             gh release download "$T" --pattern '*.apk' --output "/tmp/$T.apk"
             echo "署名 $T $("$BT/apksigner" verify --print-certs "/tmp/$T.apk" | grep -m1 'SHA-256' | awk '{print $NF}')"
           done

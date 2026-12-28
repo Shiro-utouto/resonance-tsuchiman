@@ -1,0 +1,21 @@
+# 入れるファイルの作り方。鍵も見張り役の住所も入れない
+appId: app.kataribe.souba.pc
+productName: レゾナンス通知マン
+directories: { output: out }
+files: [main.js, preload.cjs, icon.ico, icon.png, package.json, "src/**", "dist/**"]
+extraResources: [{ from: dist/licenses.txt, to: licenses.txt }]
+electronLanguages: [ja, en-US]
+npmRebuild: false
+win: { target: [{ target: nsis, arch: [x64] }], icon: icon.ico, executableName: tsuchiman }
+nsis:
+  oneClick: true                    # 管理者の許可がいらない、この人だけの場所に入れる
+  perMachine: false
+  artifactName: tsuchiman-pc-${version}.exe
+  shortcutName: レゾナンス通知マン
+  uninstallDisplayName: レゾナンス通知マン
+  deleteAppDataOnUninstall: false
+  differentialPackage: false
+  include: installer.nsh
+# 更新を探す所。APKのReleasesとは混ざらない、固定の置き場
+publish: { provider: generic, url: "https://github.com/Shiro-utouto/resonance-tsuchiman/releases/download/pc-latest/" }
+electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true }

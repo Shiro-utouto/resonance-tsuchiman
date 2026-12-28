@@ -1,9 +1,10 @@
 // PC版の本体。右下の印に常駐し、小窓、普通の画面、Windowsの通知を出す。値段は見張り役からだけ受け取る
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, Tray } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Feed } from "./src/feed.js";
+import { Updater } from "./src/update.js";
 import { cleanGo, cleanLink, cleanSet, cleanWatch, DEFAULTS, letters, pickLetter, spot } from "./src/shell.js";
 const at = (p) => fileURLToPath(new URL(p, import.meta.url)), DIST = at("dist/"), DEV = !app.isPackaged, W = 340, H = 136;
 const TYPE = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".woff2": "font/woff2", ".webp": "image/webp", ".svg": "image/svg+xml" };
@@ -57,6 +58,13 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
   }
   const shown = [];
 
+  /* 更新。配布用に組み立てたアプリでだけ動く */
+  let upd = new Updater(null, () => {});
+  async function updates() {
+    if (!DEV) { const { default: m } = await import("electron-updater"); upd = new Updater(m.autoUpdater, (s) => { send("update", s); if (s.s === "ready" && mem.told0 !== s.v) { save({ told0: s.v }); notify({ title: `新しい版 ${s.v} がある`, body: "「設定」の「入れ直す」を押すと、すぐに替わる", go: "set" }); } }); setTimeout(() => upd.look(), 20000); setInterval(() => upd.look(), 6 * 3600 * 1000); }
+    send("update", upd.s);
+  }
+
   /* 窓 */
   const web = { preload: at("preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: DEV, spellcheck: false };
   function openMain(go = "watch") {
@@ -88,12 +96,14 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
   const hide = (s) => { hideTill = s ? now() + s : 0; clearTimeout(hideTimer); if (s) hideTimer = setTimeout(() => hide(0), s * 1000 + 500); widget(); };
   function change(x) {
     const set = { ...settings(), ...cleanSet(x, names.stations) }; save({ set }); send("set", set); if (x.widget) hideTill = 0; widget();
-    if ("boot" in x && !DEV) app.setLoginItemSettings({ openAtLogin: set.boot, args: ["--boot"] });
+    if ("boot" in x) boot();
     if (x.pick === true) save({ told: {} });
   }
+  const boot = () => { if (!DEV) app.setLoginItemSettings({ openAtLogin: settings().boot, name: "app.kataribe.souba.pc", args: ["--boot"] }); };
   const menu = () => Menu.buildFromTemplate([
     { label: "見張りを開く", click: () => openMain("watch") }, { label: "地図を開く", click: () => openMain("map") }, { label: "設定", click: () => openMain("set") }, { type: "separator" },
     ...(link ? [small ? { label: "小窓を1時間隠す", click: () => hide(3600) } : { label: "小窓を出す", click: () => { hide(0); change({ widget: true }); } }] : []),
+    ...(upd.s.s === "ready" ? [{ label: `新しい版 ${upd.s.v} に入れ直す`, click: () => upd.install() }] : []),
     { label: "終了", click: () => app.quit() },
   ]);
   const hint = () => { const s = state(); tray?.setToolTip("レゾナンス通知マン" + ({ setup: "\nつなぎ先がまだない", down: "\n見張り役につながらない", key: "\n鍵が合わない" }[s.link] ?? "")); };
@@ -104,6 +114,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
   on("hello", (x, e) => { e.sender.send("set", settings()); e.sender.send("state", state()); });
   on("saveSet", change); on("open", openMain); on("menu", () => menu().popup());
   ask("saveWatch", (w) => feed?.saveWatch(cleanWatch(w)) ?? false); ask("dropWatch", (id) => feed?.dropWatch(Number(id)) ?? false); ask("poll", () => feed?.poll() ?? false);
+  on("helloUpdate", (x, e) => e.sender.send("update", upd.s)); ask("findUpdate", () => upd.look()); on("install", () => upd.install()); on("licenses", () => shell.openPath(DEV ? join(DIST, "licenses.txt") : join(process.resourcesPath, "licenses.txt")));
   ask("setup", async (x) => {
     const l = cleanLink(x?.url, x?.key, DEV); if (l.error) return l;
     if (!(await safeStorage.isAsyncEncryptionAvailable())) return { error: "Windowsの暗号化を使えず、鍵を安全に残せない。" };
@@ -126,7 +137,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
       return new Response(readFileSync(f), { headers: { "content-type": TYPE[extname(f)] ?? "application/octet-stream" } });
     });
     await load(); tray = new Tray(at("icon.ico")); tray.on("click", () => openMain("watch")); tray.on("right-click", () => tray.popUpContextMenu(menu())); hint();
-    begin(); widget(); if (!link || !process.argv.includes("--boot")) openMain("watch");
+    if (settings().boot) boot(); begin(); widget(); updates(); if (!link || !process.argv.includes("--boot")) openMain("watch");
     powerMonitor.on("resume", () => feed?.poll()); for (const k of ["display-removed", "display-metrics-changed"]) screen.on(k, refit);
     if (DEV) globalThis.__pc = { shown, get main() { return main; }, get small() { return small; }, get feed() { return feed; }, menu, hide, openMain, quit: () => app.quit(), alive, forget: () => rmSync(file("link.bin"), { force: true }) };
   });

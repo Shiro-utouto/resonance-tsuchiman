@@ -99,5 +99,7 @@ node tools/pc/server.mjs
 - ×を押すと画面だけ閉じ、小窓と見張りは続く。終了は、右下の印か小窓の右クリックから
 - 「パソコンと一緒に始める」は、配布用に組み立てたアプリでだけ効く
 - 確かめる：`node pc/build.mjs` の後に `node tools/pc/app.mjs 置き場`。試験用の鍵と置き場を使うので、ふだんの設定には触らない。通知が本当に3回ほど出る
+- 組み立てと配布：GitHub Actions の「PC版を組み立てる」。`pc-watcher` に push すると、使い捨てのWindowsで、入れる、更新する、消す を確かめる（公開はしない）。手で動かして「公開する」を選んだ時だけ、Releases の `pc-latest` に置く。入れてあるPC版は6時間ごとにここを見る。版の番号は 0.1.（動かした回数）
+- 入れたアプリで更新されるのは、人が「入れ直す」を押した時だけ。署名がないので、最初に入れる時にWindowsの警告が出る
 - 印を作り直す：`pc/node_modules/.bin/electron tools/pc/icon.mjs`
 - PC用の鍵を作る：`node tools/pc/make_key.mjs`（GitHubの `PC_KEY` とクリップボードに入る）。効くのは「見張り役だけ置く」の後

@@ -1,0 +1,58 @@
+# PC版を組み立て、使い捨てのWindowsで、入れる、更新する、消す を確かめる。
+# 公開するのは、手で動かして「公開する」を選んだ時だけ。見張り役とスマホ版には触らない。
+name: PC版を組み立てる
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 公開する（入れてあるPC版に、新しい版の知らせが出る）
+        type: boolean
+        default: false
+  push:
+    branches: [pc-watcher]
+    paths: ["pc/**", "tools/pc/**", ".github/workflows/pc.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: pc
+jobs:
+  pc:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: 計算を確かめる
+        working-directory: pc
+        run: npm ci --no-audit --no-fund && npm test && node build.mjs
+      - name: アプリを動かして確かめる（作り物の値段）
+        run: node tools/pc/app.mjs "$RUNNER_TEMP/app"
+      - name: 組み立てる（更新を試すため、1つ前の番号でも作る）
+        working-directory: pc
+        run: |
+          set -euo pipefail
+          for V in "0.1.$((GITHUB_RUN_NUMBER - 1))" "0.1.$GITHUB_RUN_NUMBER"; do
+            npm version "$V" --no-git-tag-version --allow-same-version > /dev/null
+            rm -rf out && npm run pack
+            mkdir -p "../made/$V" && cp out/*.exe out/latest.yml "../made/$V/"
+          done
+          echo "NEW=0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"; echo "OLD=0.1.$((GITHUB_RUN_NUMBER - 1))" >> "$GITHUB_ENV"
+      - name: 鍵と住所が入っていないか
+        run: node tools/pc/scan.mjs pc/out/win-unpacked
+      - name: 入れる、更新する、消す
+        run: node tools/pc/install.mjs "made/$OLD" "made/$NEW"
+      - name: 公開する
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "made/$NEW"
+          gh release view pc-latest > /dev/null 2>&1 || gh release create pc-latest --latest=false --target "$GITHUB_SHA" --title "PC版" --notes "レゾナンス通知マン PC版。tsuchiman-pc-*.exe を開くと入る。"
+          gh release upload pc-latest tsuchiman-pc-*.exe --clobber     # 先に中身を置き、
+          gh release upload pc-latest latest.yml --clobber             # 最後に案内を替える
+          for F in $(gh release view pc-latest --json assets --jq '.assets[].name' | grep '^tsuchiman-pc-' | grep -vxF "tsuchiman-pc-$NEW.exe"); do gh release delete-asset pc-latest "$F" --yes; done

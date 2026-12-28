@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer: ipc } = require("electron");
 contextBridge.exposeInMainWorld("pc", {
   app: true,
   on: (state, set) => { ipc.on("state", (e, x) => state(x)); ipc.on("set", (e, x) => set(x)); ipc.send("hello"); },
+  onUpdate: (f) => { ipc.on("update", (e, x) => f(x)); ipc.send("helloUpdate"); }, findUpdate: () => ipc.invoke("findUpdate"), install: () => ipc.send("install"), licenses: () => ipc.send("licenses"),
   onGo: (f) => ipc.on("go", (e, x) => f(x)),
   saveWatch: (w) => ipc.invoke("saveWatch", w), dropWatch: (id) => ipc.invoke("dropWatch", id), poll: () => ipc.invoke("poll"),
   saveSet: (x) => ipc.send("saveSet", x), setup: (x) => ipc.invoke("setup", x), open: (to) => ipc.send("open", to), menu: () => ipc.send("menu"),

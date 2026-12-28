@@ -8,7 +8,7 @@ import { setup } from "./setup.js";
 const NAMES = await (await fetch("names.json")).json(), STS = NAMES.stations, IT = NAMES.items, item = (i) => IT[i] || "商品 " + i, sta = (s) => STS[s] || "駅 " + s;
 const TABS = [["watch", "見張り"], ["map", "地図"], ["log", "お知らせ"], ["set", "設定"]];
 const SAY = { wait: ["むかしむかし、値札を待つ旅人がおりました。", "数はまだ、霧の中を歩いております。", "月はまだ細く、夜は続きます。"], near: ["足音が近い。その数は、もうすぐそこに。", "月が満ちてまいりました。"], hit: ["約束の数が、いま頁の上に。"], none: ["まだ白紙の頁です。何を待つお話にしましょう。"] };
-let S = { link: "wait", watches: [], events: [], log: [], status: {}, prices: null, now: 0 }, set = { ...DEFAULTS }, tab = "watch", sd = "sell", find = "", cur = 0, st = null, F = null, map = null, cloud = {}, undo = null, fx = null, sayN = Math.floor(Math.random() * 3);
+let S = { link: "wait", watches: [], events: [], log: [], status: {}, prices: null, now: 0 }, set = { ...DEFAULTS }, tab = "watch", sd = "sell", find = "", cur = 0, U = { s: "off" }, st = null, F = null, map = null, cloud = {}, undo = null, fx = null, sayN = Math.floor(Math.random() * 3);
 const now = () => Math.floor(Date.now() / 1000), picks = () => pickup(S.prices, IT, set.off, now()), good = () => set.good || picks()[0]?.name || item(S.watches[0]?.i ?? "84700003");
 const keep = (x) => { set = { ...set, ...x }; B.saveSet(x); };      // 返事を待たずに映す
 const nameKey = (w) => item(w.i);
@@ -19,7 +19,7 @@ const WHY = { get down() { return S.priceAt ? "見張り役につながらない
 /* 上の帯 */
 function bar() {
   const r = S.status.read, bad = WHY[S.link] || (S.status.refused ? "相場チェッカーに断られ、読むのを止めている。再開はスマホから" : S.status.fails >= 3 ? "相場チェッカーを読めていない" : "");
-  put($("bar"), `<div class="brand">レゾナンス<b>通知マン</b></div><nav>${TABS.map(([k, t]) => `<button data-tab="${k}" data-k="t-${k}"${tab === k ? ' aria-current="page"' : ""}>${icon(k)}${t}</button>`).join("")}</nav><p class="${bad ? "bad" : ""}">${bad ? `<b>${bad}</b>` : ""}<span>${r ? `${hm(r)} の値段` : S.link === "ok" ? "値段はまだない" : S.link === "wait" ? "値段を待っている" : ""}</span></p>`);
+  put($("bar"), `<div class="brand">レゾナンス<b>通知マン</b></div><nav>${TABS.map(([k, t]) => `<button data-tab="${k}" data-k="t-${k}"${tab === k ? ' aria-current="page"' : ""}>${icon(k)}${t}</button>`).join("")}</nav><p class="${bad ? "bad" : ""}">${U.s === "ready" ? `<button data-tab="set">新しい版 ${U.v} がある</button>` : ""}${bad ? `<b>${bad}</b>` : ""}<span>${r ? `${hm(r)} の値段` : S.link === "ok" ? "値段はまだない" : S.link === "wait" ? "値段を待っている" : ""}</span></p>`);
 }
 /* 見張り */
 function watch() {
@@ -62,10 +62,11 @@ function setPage() {
   put($("p-set"), `<div class="sheet two" data-roll="set"><h1>設定</h1><div><h2>知らせ方</h2>${tog("notif", "Windowsの通知", "目標に届いたら、画面の右下に出す")}${tog("widget", "小窓", "右下に、値段と語り手をいつも出しておく")}${tog("pick", "PICKUPも通知する", "120%を超えた品。同じ品は6時間に1回まで")}${tog("boot", "パソコンと一緒に始める", "起動すると、小窓だけを出す")}
 <h2>行けない駅</h2><p class="lead">選んだ駅は、順位とPICKUPに入れない。</p><div class="chips">${Object.keys(STS).map((s) => `<button data-act="off" data-s="${s}" data-k="o-${s}" aria-pressed="${set.off.includes(s)}">${esc(STS[s])}</button>`).join("")}</div></div>
 <div><h2>見張り役</h2><dl><dt>つながり</dt><dd>${S.link === "ok" ? "つながっている" : esc(WHY[S.link] || "待っている")}</dd><dt>最後に相場を読んだ時刻</dt><dd>${S.status.read ? hm(S.status.read) : "まだ"}</dd><dt>スマホの登録</dt><dd>${S.device ? "済み" : "まだ"}</dd><dt>値段の記録</dt><dd>${S.since ? `${new Date(S.since * 864e5).toLocaleDateString("ja-JP", { timeZone: "UTC", month: "long", day: "numeric" })}から` : "まだ"}</dd></dl><div class="two-b"><button class="line" data-act="poll">いま確かめる</button>${B?.app ? '<button class="line" data-act="relink">つなぎ先を入れ直す</button>' : ""}</div>
-<h2>使ったもの</h2><ul class="cr"><li>値段と商品名：相場チェッカー（drakontia/ResonanceRateChecker、GPL-3.0）</li><li>絵印：game-icons.net の Lorc、Delapouite（CC BY 3.0、色を変えた）</li><li>書体：Zen Antique、しっぽり明朝（SIL OFL 1.1）</li><li>PixiJS、pixi-filters、RBush（MIT）、d3-zoom、d3-selection（ISC）</li><li>語り手、風景、月、地図、駅の影絵は自作。ゲームの絵は使っていない</li></ul><p class="lead">版 ${VERSION}</p></div></div>`);
+<h2>使ったもの</h2><ul class="cr"><li>値段と商品名：相場チェッカー（drakontia/ResonanceRateChecker、GPL-3.0）</li><li>絵印：game-icons.net の Lorc、Delapouite（CC BY 3.0、色を変えた）</li><li>書体：Zen Antique、しっぽり明朝（SIL OFL 1.1）</li><li>PixiJS、pixi-filters、RBush（MIT）、d3-zoom、d3-selection（ISC）</li><li>語り手、風景、月、地図、駅の影絵は自作。ゲームの絵は使っていない</li></ul>${B?.app ? '<button class="line" data-act="lic">条件の全文を開く</button>' : ""}<h2>版</h2><p class="upd">いまの版 ${VERSION}${{ off: "", none: "。新しい版はない", look: "。新しい版を探している", load: `。新しい版 ${U.v} を落としている`, ready: `。新しい版 ${U.v} を落とし終えた`, fail: "。新しい版を探せなかった" }[U.s]}</p>${U.s === "ready" ? '<button class="main" data-act="install">入れ直す</button>' : U.s === "none" || U.s === "fail" ? '<button class="line" data-act="find">新しい版を探す</button>' : ""}</div></div>`);
 }
 /* 足す、直す */
 let W = null;
+
 function form() {
   if (!W) { $("form").className = ""; put($("form"), ""); return; }
   $("form").className = "on";
@@ -90,6 +91,7 @@ function draw() {
 }
 function go(k, more) { tab = k; if (k !== "map") F = null; draw(); if (more) more(); }
 const ACT = {
+  lic: () => B.licenses(), find: () => B.findUpdate(), install: () => B.install(),
   relink: () => setup(B, set, draw), poll: async () => toast((await B.poll()) ? "見張り役を見てきた" : "見張り役につながらない"),
   see: (d) => { keep({ good: d.name }); sd = d.sd || "sell"; st = null; find = ""; go("map"); }, good: (d) => { find = ""; F = null; st = null; keep({ good: d.name }); draw(); },
   sd: (d) => { sd = d.v; st = null; draw(); }, st: (d) => { st = st === d.s ? null : d.s; draw(); if (st) map.look(st); }, unst: () => { st = null; draw(); }, zin: () => map.by(1.5), zout: () => map.by(1 / 1.5), zfit: () => map.home(),
@@ -123,7 +125,7 @@ document.addEventListener("keydown", (e) => {
 let B = null, ready; const known = new Promise((r) => { ready = r; });      // 覚えてある設定が届いてから、頼まれた所を開く
  B = connect((s) => { S = s; draw(); }, (x) => { set = { ...DEFAULTS, ...x }; ready(); draw(); });
 const jump = () => { const h = decodeURIComponent(location.hash.slice(1)); if (!h) return; history.replaceState(null, "", location.pathname + location.search); const [k, name] = h.split("/"); if (k === "map" && name) ACT.see({ name }); else if (TABS.some((t) => t[0] === k)) go(k); };
-await known; addEventListener("hashchange", jump); jump(); B.onGo?.((h) => { location.hash = encodeURIComponent(h); });
+await known; addEventListener("hashchange", jump); jump(); B.onUpdate?.((u) => { U = u; draw(); }); B.onGo?.((h) => { location.hash = encodeURIComponent(h); });
 setInterval(() => { sayN++; if (tab === "watch") draw(); }, 60000);
 // 絵：マウスに合わせて、奥と手前をわずかにずらす
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) $("hero").addEventListener("mousemove", (e) => { const r = $("hero").getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5; $("hero").style.setProperty("--x", x.toFixed(3)); });
