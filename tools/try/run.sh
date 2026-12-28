@@ -27,7 +27,7 @@ emulator -avd k9 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshade
 timeout 120 adb wait-for-device || { echo "::error::仮の端末が立ち上がらない"; tail -30 "$T/emu.log"; kill $TRADE; kill -- -"$(cat "$T/pid")"; pkill -f "emulator.*k9"; exit 1; }
 for _ in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb shell input keyevent 82; adb shell settings put global window_animation_scale 0; sleep 8
-echo "WebView: $(adb shell dumpsys webviewupdate | grep -m1 -i 'current webview')"
+echo "WebView: $(adb shell dumpsys webviewupdate | grep -m1 -i 'current webview package')"
 
 adb install "$T/100.apk"; adb shell am start -n $PKG/.MainActivity; sleep 6
 want "起動" ui wait 相場の見張り 60; shot 1-list
@@ -62,6 +62,9 @@ want "入れ替わった知らせが来る" note "0.101 に入れ替わった"
 adb shell am start -n $PKG/.MainActivity; sleep 5
 want "見張りが残っている" ui wait マラカイト 30; shot 9-after
 want "記録も残っている" bash -c "python3 $ROOT/tools/try/ui.py tap お知らせ && python3 $ROOT/tools/try/ui.py wait 2,450 15"
+
+# 古い WebView での見た目。押してから3秒後と15秒後を撮り、絵の切り替わりが遅れていないかも見る
+for t in お知らせ:log 追加:add 設定:set 見張り:list; do ui tap "${t%:*}"; sleep 3; shot "look-${t#*:}-03s"; sleep 12; shot "look-${t#*:}-15s"; done
 
 # だめなものは入れない: 署名違い、中身が欠けたもの
 serve 102; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 5; ui tap 設定
