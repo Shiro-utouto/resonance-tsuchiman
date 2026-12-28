@@ -10,3 +10,4 @@ google-services.json
 *.apk
 *service-account*.json
 *firebase-adminsdk*.json
+dist/

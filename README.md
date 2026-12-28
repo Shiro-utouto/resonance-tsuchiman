@@ -78,3 +78,16 @@
 - 新しい見た目を入れた本番用の組み立て。手元に鍵がないので、試し版しか組み立てていない
 - 「買う値段」「売る値段」がゲームの画面と合うか。Kenがあとで見比べる
 - 値の古さ。読んだ時点で駅によって3〜53分前の値だった。その間にゲームで変わったかは分からない
+
+## PC版の画面を手元で見る（作り物の値段）
+
+本番の見張り役にも相場チェッカーにもつながらない。見張り役の計算だけは本物（`watcher/src`）を使う。
+
+```
+cd pc && npm ci && cd ..
+node tools/pc/server.mjs
+```
+
+- 普通の画面は http://localhost:8790/ 、小窓は http://localhost:8790/widget.html
+- 場面を変える：`/reset?case=full`（ほかに wait、empty、many、long、down、key、refused、noprice）。5分後へ進める：`/next`
+- 計算の試験：`cd pc && npm test`。写真と操作の試験：`node pc/build.mjs` の後に `node tools/pc/shots.mjs 置き場 look`（ほかに act、size。Edgeを使う）

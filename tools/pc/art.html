@@ -4,7 +4,7 @@ text{paint-order:stroke;stroke:#0a0606;stroke-width:9px;stroke-linejoin:round;te
 <div id="m"></div><div class="row" id="r"></div>
 <script type="module">
 import{GEO,RAIL,WORLD}from'/pc/ui/geo.js';import{station}from'/pc/ui/stations.js';import{mini}from'/pc/ui/mini.js';
-const A=new URLSearchParams(location.search).get('art')||'/pc/ui/art/',N=await(await fetch('/pc/ui/names.json').catch(()=>null))?.json().catch(()=>null),nm=N?N.stations:{};
+const A=new URLSearchParams(location.search).get('art')||'/pc/ui/art/',N=await(await fetch('/pc/dist/names.json').catch(()=>null))?.json().catch(()=>null),nm=N?N.stations:{};
 const ids=Object.keys(GEO),P=Object.fromEntries(ids.map((k,i)=>[k,2000+(i*7919)%900]));P['83000006']=3180;P['83000023']=0;const o=ids.filter(k=>P[k]).sort((a,b)=>P[b]-P[a]),hi=P[o[0]],lo=P[o[o.length-1]];
 const mix=(a,b,k)=>Math.round(a+(b-a)*k);
 // 名札：下、右、左、上の順に試し、駅やほかの名札といちばん重ならない所に置く（値段の高い駅から）

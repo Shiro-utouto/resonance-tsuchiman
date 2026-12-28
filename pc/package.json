@@ -1,0 +1,21 @@
+{
+  "name": "resonance-tsuchiman-pc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "レゾナンス通知マン PC版",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "d3-selection": "3.0.1",
+    "d3-zoom": "3.0.1",
+    "pixi-filters": "6.1.5",
+    "pixi.js": "8.24.0",
+    "rbush": "4.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
