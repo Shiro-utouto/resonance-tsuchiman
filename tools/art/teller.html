@@ -1,0 +1,144 @@
+<!DOCTYPE html><meta charset="utf-8"><title>語り手の全身</title><style>body{margin:0;background:#241a1c}canvas{display:block;float:left}</style><body><script src="lib.js"></script>
+<script>
+// PC版の語り手。トランクに座った全身を、背景を透かして描く。帽子、襟、外套、本は hero.html と同じ形
+// 線の太さが変わらないよう、100%用と200%用を別に描く。?pose=read,lamp ?h=420,840
+const Q=new URLSearchParams(location.search);
+const body=lamp=>`
+#define LAMP ${lamp?1:0}
+const vec3 HC=vec3(0.,1.47,0.);const float TURN=.46;
+const vec3 LP=vec3(.80,.80,-.50);
+float mat;
+float brimY(float r,float a){float k=smoothstep(.2,.72,r);return -.13*k*k+.055*sin(a*2.+.6)*k+.028*sin(a*5.+1.)*k;}
+float map(vec3 p){vec3 o=p;float d=1e3;mat=0.;
+ // 帽子
+ vec3 q=p-HC;q.yz=ro(.16)*q.yz;q.xy=ro(-.07)*q.xy;float r=length(q.xz),a=atan(q.z,q.x);
+ float RR=.67+.03*sin(a*3.+2.)+.018*sin(a*11.)+.01*sin(a*23.);
+ float br=length(vec2(max(r-RR,0.),q.y-brimY(r,a)))-.013;br*=.62;
+ float hh=clamp(q.y/.84,0.,1.);vec3 c=q;c.x-=.34*pow(hh,2.4)-.05*sin(hh*5.);c.z-=.12*hh*hh;float ca=atan(c.z,c.x);
+ float cr=mix(.262,.012,pow(hh,.72));cr+=.019*sin(q.y*21.+ca*2.+sin(ca*3.))*smoothstep(.12,.4,hh)*(1.-hh);
+ float cn=max(length(c.xz)-cr,max(q.y-.84,-q.y-.02))*.55;
+ float bd=max(abs(length(c.xz)-cr-.004)-.012,abs(q.y-.075-.012*sin(ca*2.))-.05)*.6;
+ d=min(br,cn);if(bd<d){d=bd;mat=2.;}
+ // 影の頭
+ float hd=length((p-vec3(HC.x,1.36,.0))/vec3(1.,1.15,1.))-.15;if(hd<d){d=hd;mat=5.;}
+ // 高い襟。前が割れている
+ vec3 k=o-vec3(0,1.05,.02);float ky=clamp(k.y/.40,0.,1.),kr=mix(.155,.265,ky*ky*.7+ky*.3),ka=atan(k.x,-k.z);
+ float kd=abs(length(k.xz*vec2(1.,1.08))-kr-.012*sin(ka*6.))-.012;kd=max(kd,max(k.y-.40-.05*cos(ka)+.03*sin(ka*4.),-k.y-.05));kd=max(kd,(.10+.42*ky)*.2-length(k.xz)*abs(sin(ka*.5))*.5*step(-.0,-k.z)-step(0.,k.z));kd*=.7;
+ if(kd<d){d=kd;mat=2.;}
+ // 外套と肩かけ
+ float fa=atan(o.x,-o.z);
+ float bo=cap(o*vec3(1.,1.,1.35),vec3(0,.1,.05),vec3(0,.92,.05),.46,.2);
+ float sx=abs(o.x);vec3 m=vec3(sx,o.yz);
+ bo=sm(bo,cap(m,vec3(.12,1.0,.03),vec3(.40,.88,.04),.13,.135),.10);
+ float f=.013*sin(fa*17.+o.y*5.)+.009*sin(fa*31.+2.+o.y*3.);
+ float my=clamp((1.17-o.y)/.5,0.,1.),mr=mix(.15,.60,pow(my,.62));
+ float ml=abs(length(o.xz*vec2(1.,1.22))-mr-f*2.*my)-.011;ml=max(ml,max(o.y-1.17,.70+.05*sin(fa*9.)+.035*sin(fa*23.)-.10*cos(fa*2.)-o.y))*.62;
+ // 腕
+#if LAMP
+ vec3 ha=vec3(LP.x,LP.y+.36,LP.z);
+ float ar=min(sm(cap(o,vec3(.43,.86,.02),vec3(.70,.74,-.22),.125,.11),cap(o,vec3(.70,.74,-.22),ha-vec3(.0,.06,-.03),.11,.075),.06),
+              sm(cap(o,vec3(-.45,.84,.02),vec3(-.54,.42,-.18),.125,.11),cap(o,vec3(-.54,.42,-.18),vec3(-.26,.36,-.50),.11,.08),.06))+f*.9;
+#else
+ float ar=sm(cap(m,vec3(.45,.84,.02),vec3(.53,.42,-.20),.125,.11),cap(m,vec3(.53,.42,-.20),vec3(.335,.47,-.63),.115,.085),.06)+f*.9;
+#endif
+ bo=sm(bo+f*1.1,ar,.05)*.8;
+ // 腿から膝、膝から落ちる裾
+ vec3 l=vec3(sx,o.yz);
+ float th=cap(l,vec3(.15,.10,.02),vec3(.20,.10,-.50),.18,.135);
+ float fo=.016*sin(o.x*34.+o.y*4.+1.)+.010*sin(o.x*61.+2.);
+ float hm=-.40+.045*sin(o.x*13.+1.)+.03*sin(o.x*37.);
+ vec3 rb=o-vec3(0,-.14,-.47);float rw=.27+.10*clamp(-(o.y-.1)/.5,0.,1.);
+ float rob=box(rb,vec3(rw,.30,.085),.05)+fo*smoothstep(.1,-.25,o.y);rob=max(rob,hm-o.y);
+ float seat=(length((o-vec3(0,.0,.06))/vec3(.56,.17,.36))-1.)*.17;
+ float lo=sm(sm(th,rob,.10),seat,.09)+f*.5;
+ bo=sm(bo,lo*.8,.08);
+ if(bo<d){d=bo;mat=1.;}if(ml<d){d=ml;mat=1.;}
+ // すねと靴
+ float sh=cap(l,vec3(.175,-.25,-.47),vec3(.18,-.63,-.46),.085,.068);
+ float ft=sm(cap(l*vec3(1.,1.12,1.),vec3(.18,-.755,-.45),vec3(.205,-.775,-.70),.082,.062),sh,.04);ft=max(ft,-.755-o.y);
+ float cu=max(abs(length((l-vec3(.18,-.47,-.465)).xz)-.088)-.012,abs(o.y+.47+.01*sin(ka*5.))-.03);ft=min(ft,cu*.8);
+ if(ft<d){d=ft;mat=8.;}
+ // 座っているトランク。角の金具、革の帯、留め金
+ vec3 t=o-vec3(0,-.415,.16);t.xz=ro(-.05)*t.xz;
+ float bx=box(t,vec3(.60,.30,.30),.022);bx+=.004*smoothstep(.012,.0,abs(t.y-.09));
+ if(bx<d){d=bx;mat=9.;}
+ vec3 tc=abs(t);float st=max(abs(tc.x-.33)-.036,box(t,vec3(.60,.30,.30),.034));if(st<d){d=st;mat=8.;}
+ float co=max(box(t,vec3(.60,.30,.30),.032),-(tc.x+tc.y+tc.z-1.135));co=min(co,box(vec3(tc.x-.33,t.y-.02,t.z+.335),vec3(.026,.036,.008),.004));if(co<d){d=co;mat=11.;}
+#if LAMP
+ // 閉じた本を膝に置く
+ vec3 b=o-vec3(-.10,.285,-.44);b.xz=ro(.22)*b.xz;b.yz=ro(.10)*b.yz;
+ float cv=max(box(b,vec3(.23,.036,.165),.008),-box(b-vec3(.03,0,0),vec3(.23,.026,.18),.0));float pg=box(b,vec3(.215,.026,.152),.002);
+ vec2 z=b.xz;float em=min(abs(box(vec3(z.x,0.,z.y),vec3(.195,.1,.135),0.))-.004,abs(length(z)-.062)-.004);em=min(em,abs(abs(z.x)*1.9+abs(z.y)-.056)-.005);
+ if(cv<d){d=cv;mat=em<0.?4.:3.;}if(pg<d){d=pg;mat=10.;}
+ // ランタン
+ vec3 q2=o-LP;float an=atan(q2.x,q2.z),rr=length(q2.xz);
+ float gls=max(rr-.074,abs(q2.y)-.095);
+ float cap1=max(rr-mix(.105,.030,clamp((q2.y-.10)/.09,0.,1.)),abs(q2.y-.145)-.045)*.7;
+ float bas=max(rr-.105,abs(q2.y+.115)-.022);
+ vec2 pc=abs(q2.xz);float post=max(length(pc-vec2(.064))-.010,abs(q2.y)-.12);
+ float ring=length(vec2(length(q2.xy-vec2(0,.255))-.066,q2.z))-.009;
+ float fr=min(min(cap1,bas),min(post,ring));
+ if(gls<d){d=gls;mat=6.;}if(fr<d){d=fr;mat=4.;}
+ // 握る手と、本に添える手
+ vec3 g=o-ha;float fg=length((g-vec3(.0,-.02,.03))/vec3(1.,1.1,1.))-.062;
+ for(int i=0;i<4;i++){float j=float(i);fg=min(fg,cap(g,vec3(-.045+j*.030,.015,-.0),vec3(-.045+j*.030,-.035,-.052),.019,.016));}
+ vec3 g2=o-vec3(-.22,.345,-.52);fg=min(fg,(length(g2/vec3(1.2,.7,1.1))-.062)*.7);
+ for(int i=0;i<4;i++){float j=float(i);fg=min(fg,cap(g2,vec3(.02,.01,-.045+j*.030),vec3(.125,-.012,-.055+j*.034),.018,.013));}
+#else
+ // 本：表紙はこちら側、光は頁からあふれる
+ vec3 b=o-vec3(0,.615,-.74);b.yz=ro(-.30)*b.yz;vec3 e=vec3(abs(b.x),b.yz);e.xz=ro(-.30)*e.xz;
+ float cv=box(e-vec3(.215,0,0),vec3(.212,.165,.006),.006);
+ cv=min(cv,cap(b,vec3(0,-.165,-.004),vec3(0,.165,-.004),.024,.024));
+ float em=min(abs(box(e-vec3(.215,0,0),vec3(.180,.133,.2),.0))-.0035,abs(length(e.xy-vec2(.215,0.))-.062)-.004);vec2 z=e.xy-vec2(.215,0.);em=min(em,abs(abs(z.x)*1.9+abs(z.y)-.056)-.005);em=min(em,abs(length(e.xy-vec2(.215,0.))-.078)-.0018);if(abs(z.x)<.18&&abs(z.y)<.133)em=min(em,abs(abs(z.x)/.180+abs(z.y)/.133-1.72)*.09-.0024);em=min(em,length(z)-.011);
+ float pg=box(e-vec3(.205,.003,.034),vec3(.196,.153,.020),.004);
+ if(cv<d){d=cv;mat=em<0.?4.:3.;}if(pg<d){d=pg;mat=6.;}
+ // 手袋の指
+ vec3 g=o-vec3(0,.615,-.74);g.yz=ro(-.30)*g.yz;g.x=abs(g.x);float fg=1e3;
+ for(int i=0;i<4;i++){float j=float(i);vec3 A=vec3(.470,-.090+j*.036,.03),Bq=vec3(.452-.004*j,-.10+j*.043,-.158),Cq=vec3(.345+.014*abs(j-1.3),-.104+j*.046,-.146);fg=min(fg,min(cap(g,A,Bq,.021,.018),cap(g,Bq,Cq,.018,.0125)));}
+ fg=sm(fg,length((g-vec3(.485,-.05,.03))/vec3(.8,1.4,1.2))-.060,.03);
+#endif
+ if(fg<d){d=fg;mat=7.;}
+ return d;}
+vec3 nrm(vec3 p){vec2 e=vec2(.0012,0);return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}
+vec4 shot(vec2 fc){vec2 u=vec2((fc.x/R.x-.5)*3.36*R.x/R.y+.02,-1.0+fc.y/R.y*3.36);
+ vec3 cam=vec3(0.,1.55,-9.),tg=vec3(u.x,u.y,0.);vec3 rd=normalize(tg-cam),ro_=cam;
+ ro_.xz=ro(TURN)*ro_.xz;rd.xz=ro(TURN)*rd.xz;
+#if LAMP
+ vec3 L=LP+vec3(0.,.02,-.03);
+#else
+ vec3 L=vec3(0.,.86,-.66);
+#endif
+ float t=7.4;bool hit=false;for(int i=0;i<190;i++){float d=map(ro_+rd*t);if(d<.0009){hit=true;break;}t+=d*.75;if(t>10.8)break;}
+ // 灯のにじみと、足もとの影
+ vec3 ls=L;ls.xz=ls.xz*ro(TURN);vec2 lp=cam.xy+(ls.xy-cam.xy)*(9./(ls.z+9.));float gd=length(u-lp);
+ float gw=.050/(gd*gd*6.+.10);gw*=smoothstep(1.0,.1,gd);gw*=smoothstep(1.0,.1,gd);
+ if(!hit){float sd=length((u-vec2(.02,-.74))/vec2(1.02,.13));float sa=.80*smoothstep(1.,.25,sd);
+  vec3 gc=vec3(1.,.50,.17);float ga=clamp(gw*.95,0.,.8);float a=ga+sa*(1.-ga);return vec4(gc*ga,a);}
+ vec3 p=ro_+rd*t;map(p);float M=mat;vec3 n=nrm(p);
+ vec3 al=vec3(.054,.039,.046);float sp=.10,gl=9.;
+ if(M>1.5&&M<2.5){al=vec3(.28,.030,.036);sp=.25;}if(M>2.5&&M<3.5){al=vec3(.14,.030,.027);sp=.5;gl=22.;}if(M>3.5&&M<4.5){al=vec3(.62,.40,.16);sp=1.3;gl=18.;}
+ if(M>4.5&&M<5.5)al=vec3(.0008);if(M>5.5&&M<6.5)al=vec3(1.,.8,.5);if(M>6.5&&M<7.5){al=vec3(.10,.070,.074);sp=.8;gl=12.;}
+ if(M>7.5&&M<8.5){al=vec3(.075,.042,.032);sp=.7;gl=16.;}if(M>8.5&&M<9.5){al=vec3(.150,.066,.036);sp=.45;gl=14.;}if(M>9.5)al=vec3(.60,.46,.28);if(M>10.5){al=vec3(.23,.145,.065);sp=.9;gl=16.;}
+ al*=.7+.7*fb(p*vec3(26.,9.,26.));
+ vec3 bn=vec3(fb(p*34.),fb(p*34.+5.),fb(p*34.+9.))-.47;if(M<2.5||M>7.5)n=normalize(n+bn*.30);
+ bool em=M>5.5&&M<6.5;
+ vec3 l=L-p;float ld=length(l);l/=ld;float s=1.,tt=.03;float lim=LAMP==1?.17:.09;for(int i=0;i<34;i++){if(tt>ld-lim)break;float d=map(p+l*tt);s=min(s,9.*d/tt);tt+=clamp(d,.012,.06);if(s<.01)break;}s=clamp(s,0.,1.);if(em)s=1.;
+ float ao=1.;for(int i=1;i<5;i++){float e=.03*float(i);ao-=(e-map(p+n*e))*3.4/float(i+1);}ao=clamp(ao,0.,1.);
+ float at=1./(.10+ld*ld*(LAMP==1?1.9:3.1));vec3 V=-rd;
+ vec3 c=al*vec3(1.6,.80,.30)*max(dot(n,l),0.)*s*at*(LAMP==1?3.6:3.0);
+ c+=vec3(1.5,.72,.27)*pow(max(dot(n,normalize(l+V)),0.),gl)*sp*s*at*.35;
+ c+=al*vec3(1.2,.55,.25)*at*.22*ao;
+ vec3 ml=vec3(-.62,.50,.55);ml.xz=ro(TURN)*ml.xz;ml=normalize(ml);float fr=pow(1.-max(dot(n,V),0.),2.4);
+ bool vo=M>4.5&&M<5.5;
+ c+=vec3(.95,.74,.52)*fr*smoothstep(-.35,.7,dot(n,ml))*.62*(vo?0.:1.);
+ vec3 sk=vec3(-.6,.65,-.5);sk.xz=ro(TURN)*sk.xz;c+=al*vec3(.85,.76,.84)*(.40+.9*max(dot(n,normalize(sk)),0.))*ao*1.05;
+ if(M>3.5&&M<4.5)c+=al*vec3(.7,.5,.3)*(.28+.9*pow(max(dot(n,normalize(sk)),0.),4.));
+ if(em)c=LAMP==1?mix(vec3(1.9,.75,.22),vec3(3.2,2.3,1.2),smoothstep(.10,.0,length(p-LP-vec3(0.,-.01,0.))-.045)):vec3(1.7,1.0,.44)*(.55+.45*s);
+ c+=vec3(1.,.47,.15)*gw*(vo?.10:.42);
+ return vec4(c,1.);}
+void main(){vec2 f=gl_FragCoord.xy;vec3 c=vec3(0);float a=0.;for(int j=0;j<3;j++)for(int i=0;i<3;i++){vec4 s=shot(f+vec2(i,j)/3.-.333);if(s.a>=1.)s.rgb=tone(s.rgb);c+=s.rgb*s.a;a+=s.a;}
+ c/=max(a,.0001);a/=9.;vec3 e=etch(c,vec2(f.x,R.y-f.y));gl_FragColor=vec4(mix(c,e,smoothstep(.5,1.,a)),a);}
+`;
+for(const p of(Q.get('pose')||'read,lamp').split(','))for(const h of(Q.get('h')||'420,840').split(',').map(Number))
+ render({w:Math.round(h*.80),h,body:body(p==='lamp'),name:'teller-'+p+(h>420?'@2x':'')+'.webp',q:.88});
+</script>
