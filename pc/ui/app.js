@@ -4,11 +4,13 @@ import { icon } from "./icons.js";
 import { atmos } from "./atmos.js";
 import { makeMap } from "./map.js";
 import { connect, DEFAULTS } from "./bridge.js";
+import { setup } from "./setup.js";
 const NAMES = await (await fetch("names.json")).json(), STS = NAMES.stations, IT = NAMES.items, item = (i) => IT[i] || "商品 " + i, sta = (s) => STS[s] || "駅 " + s;
 const TABS = [["watch", "見張り"], ["map", "地図"], ["log", "お知らせ"], ["set", "設定"]];
 const SAY = { wait: ["むかしむかし、値札を待つ旅人がおりました。", "数はまだ、霧の中を歩いております。", "月はまだ細く、夜は続きます。"], near: ["足音が近い。その数は、もうすぐそこに。", "月が満ちてまいりました。"], hit: ["約束の数が、いま頁の上に。"], none: ["まだ白紙の頁です。何を待つお話にしましょう。"] };
 let S = { link: "wait", watches: [], events: [], log: [], status: {}, prices: null, now: 0 }, set = { ...DEFAULTS }, tab = "watch", sd = "sell", find = "", cur = 0, st = null, F = null, map = null, cloud = {}, undo = null, fx = null, sayN = Math.floor(Math.random() * 3);
 const now = () => Math.floor(Date.now() / 1000), picks = () => pickup(S.prices, IT, set.off, now()), good = () => set.good || picks()[0]?.name || item(S.watches[0]?.i ?? "84700003");
+const keep = (x) => { set = { ...set, ...x }; B.saveSet(x); };      // 返事を待たずに映す
 const nameKey = (w) => item(w.i);
 
 function toast(t, act) { $("toast").innerHTML = `<span>${esc(t)}</span>${act ? `<button data-act="${act[0]}">${act[1]}</button>` : ""}`; $("toast").className = "on"; clearTimeout(toast.t); toast.t = setTimeout(() => { $("toast").className = ""; undo = null; }, act ? 8000 : 3500); }
@@ -16,8 +18,8 @@ const WHY = { get down() { return S.priceAt ? "見張り役につながらない
 
 /* 上の帯 */
 function bar() {
-  const r = S.status.read, bad = WHY[S.link] || (S.status.refused ? "相場チェッカーに断られ、読むのを止めている" : S.status.fails >= 3 ? "相場チェッカーを読めていない" : "");
-  put($("bar"), `<div class="brand">レゾナンス<b>通知マン</b></div><nav>${TABS.map(([k, t]) => `<button data-tab="${k}" data-k="t-${k}"${tab === k ? ' aria-current="page"' : ""}>${icon(k)}${t}</button>`).join("")}</nav><p class="${bad ? "bad" : ""}">${bad ? `<b>${bad}</b>` : ""}<span>${r ? `${hm(r)} の値段` : S.link === "ok" ? "値段はまだない" : S.link === "wait" ? "値段を待っている" : ""}</span>${S.status.refused ? '<button data-act="retry">もう一度読む</button>' : ""}</p>`);
+  const r = S.status.read, bad = WHY[S.link] || (S.status.refused ? "相場チェッカーに断られ、読むのを止めている。再開はスマホから" : S.status.fails >= 3 ? "相場チェッカーを読めていない" : "");
+  put($("bar"), `<div class="brand">レゾナンス<b>通知マン</b></div><nav>${TABS.map(([k, t]) => `<button data-tab="${k}" data-k="t-${k}"${tab === k ? ' aria-current="page"' : ""}>${icon(k)}${t}</button>`).join("")}</nav><p class="${bad ? "bad" : ""}">${bad ? `<b>${bad}</b>` : ""}<span>${r ? `${hm(r)} の値段` : S.link === "ok" ? "値段はまだない" : S.link === "wait" ? "値段を待っている" : ""}</span></p>`);
 }
 /* 見張り */
 function watch() {
@@ -59,7 +61,7 @@ const tog = (k, t, d) => `<label class="tog"><span><b>${t}</b><small>${d}</small
 function setPage() {
   put($("p-set"), `<div class="sheet two" data-roll="set"><h1>設定</h1><div><h2>知らせ方</h2>${tog("notif", "Windowsの通知", "目標に届いたら、画面の右下に出す")}${tog("widget", "小窓", "右下に、値段と語り手をいつも出しておく")}${tog("pick", "PICKUPも通知する", "120%を超えた品。同じ品は6時間に1回まで")}${tog("boot", "パソコンと一緒に始める", "起動すると、小窓だけを出す")}
 <h2>行けない駅</h2><p class="lead">選んだ駅は、順位とPICKUPに入れない。</p><div class="chips">${Object.keys(STS).map((s) => `<button data-act="off" data-s="${s}" data-k="o-${s}" aria-pressed="${set.off.includes(s)}">${esc(STS[s])}</button>`).join("")}</div></div>
-<div><h2>見張り役</h2><dl><dt>つながり</dt><dd>${S.link === "ok" ? "つながっている" : esc(WHY[S.link] || "待っている")}</dd><dt>最後に相場を読んだ時刻</dt><dd>${S.status.read ? hm(S.status.read) : "まだ"}</dd><dt>スマホの登録</dt><dd>${S.device ? "済み" : "まだ"}</dd><dt>値段の記録</dt><dd>${S.since ? `${new Date(S.since * 864e5).toLocaleDateString("ja-JP", { timeZone: "UTC", month: "long", day: "numeric" })}から` : "まだ"}</dd></dl><button class="line" data-act="poll">いま確かめる</button>
+<div><h2>見張り役</h2><dl><dt>つながり</dt><dd>${S.link === "ok" ? "つながっている" : esc(WHY[S.link] || "待っている")}</dd><dt>最後に相場を読んだ時刻</dt><dd>${S.status.read ? hm(S.status.read) : "まだ"}</dd><dt>スマホの登録</dt><dd>${S.device ? "済み" : "まだ"}</dd><dt>値段の記録</dt><dd>${S.since ? `${new Date(S.since * 864e5).toLocaleDateString("ja-JP", { timeZone: "UTC", month: "long", day: "numeric" })}から` : "まだ"}</dd></dl><div class="two-b"><button class="line" data-act="poll">いま確かめる</button>${B?.app ? '<button class="line" data-act="relink">つなぎ先を入れ直す</button>' : ""}</div>
 <h2>使ったもの</h2><ul class="cr"><li>値段と商品名：相場チェッカー（drakontia/ResonanceRateChecker、GPL-3.0）</li><li>絵印：game-icons.net の Lorc、Delapouite（CC BY 3.0、色を変えた）</li><li>書体：Zen Antique、しっぽり明朝（SIL OFL 1.1）</li><li>PixiJS、pixi-filters、RBush（MIT）、d3-zoom、d3-selection（ISC）</li><li>語り手、風景、月、地図、駅の影絵は自作。ゲームの絵は使っていない</li></ul><p class="lead">版 ${VERSION}</p></div></div>`);
 }
 /* 足す、直す */
@@ -82,15 +84,16 @@ const closeForm = () => { W = null; draw(); };
 const bare = ({ p, hit, ev, ...w }) => w;
 
 function draw() {
+  if (S.link === "setup" && B) setup(B, null, draw);
   bar(); for (const [k] of TABS) $("p-" + k).hidden = tab !== k;
   ({ watch, map: mapPage, log: logPage, set: setPage })[tab](); form(); fx?.show(tab === "watch"); map?.show(tab === "map");
 }
 function go(k, more) { tab = k; if (k !== "map") F = null; draw(); if (more) more(); }
 const ACT = {
-  retry: () => B.retry(), poll: async () => toast((await B.poll()) ? "見張り役を見てきた" : "見張り役につながらない"),
-  see: (d) => { B.saveSet({ good: d.name }); sd = d.sd || "sell"; st = null; find = ""; go("map"); }, good: (d) => { find = ""; F = null; st = null; B.saveSet({ good: d.name }); draw(); },
+  relink: () => setup(B, set, draw), poll: async () => toast((await B.poll()) ? "見張り役を見てきた" : "見張り役につながらない"),
+  see: (d) => { keep({ good: d.name }); sd = d.sd || "sell"; st = null; find = ""; go("map"); }, good: (d) => { find = ""; F = null; st = null; keep({ good: d.name }); draw(); },
   sd: (d) => { sd = d.v; st = null; draw(); }, st: (d) => { st = st === d.s ? null : d.s; draw(); if (st) map.look(st); }, unst: () => { st = null; draw(); }, zin: () => map.by(1.5), zout: () => map.by(1 / 1.5), zfit: () => map.home(),
-  off: (d) => { B.saveSet({ off: set.off.includes(d.s) ? set.off.filter((x) => x !== d.s) : [...set.off, d.s] }); draw(); },
+  off: (d) => { keep({ off: set.off.includes(d.s) ? set.off.filter((x) => x !== d.s) : [...set.off, d.s] }); draw(); },
   add: () => openForm(), addhere: (d) => openForm({ sd, name: good(), i: d.i, s: d.s }), edit: (d) => { const w = S.watches.find((x) => x.id === +d.id); if (w) openForm({ ...bare(w), u: w.u || "", t: String(w.t), name: item(w.i) }); },
   rest: async (d) => { const w = S.watches.find((x) => x.id === +d.id); if (!w) return; cloud[w.id] = w.on ? "cin" : "cout"; if (!(await B.saveWatch({ ...bare(w), on: w.on ? 0 : 1 }))) { delete cloud[w.id]; toast("つながらず、変えられなかった"); } draw(); setTimeout(() => { delete cloud[w.id]; draw(); }, 1000); },
   drop: async (d) => { const w = S.watches.find((x) => x.id === +d.id); if (!w) return; if (await B.dropWatch(w.id)) { undo = w; toast(`${item(w.i)}の見張りを消した`, ["undo", "元に戻す"]); } else toast("つながらず、消せなかった"); draw(); },
@@ -103,9 +106,9 @@ document.addEventListener("focusin", (e) => { if (e.target.id === "find" && F !=
 document.addEventListener("input", (e) => { const t = e.target; if (t.isComposing || e.isComposing) return typed(t, false); typed(t, true); });
 document.addEventListener("compositionend", (e) => typed(e.target, true));
 function typed(t, show) { if (t.id === "find") { find = t.value; cur = 0; } else if (t.id === "fq") W.q = t.value; else if (t.id === "ft") W.t = t.value.normalize("NFKC").replace(/[,\s%]/g, ""); else return; if (show) draw(); }
-document.addEventListener("change", (e) => { const k = e.target.dataset?.set; if (k) B.saveSet({ [k]: e.target.checked }); });
+document.addEventListener("change", (e) => { const k = e.target.dataset?.set; if (k) keep({ [k]: e.target.checked }); });
 document.addEventListener("keydown", (e) => {
-  if (e.isComposing) return;
+  if (e.isComposing || !$("setup").hidden) return;
   if (e.key === "f" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (W) return $("fq")?.focus(); go("map"); $("find").focus(); $("find").select(); return; }
   if (e.key === "Escape") { if (W) return closeForm(); if (F === "find") { F = null; find = ""; document.activeElement.blur(); return draw(); } if (st) { st = null; return draw(); } }
   if (W && e.key === "Tab") { const f = [...$("form").querySelectorAll(".panel button:not([disabled]),.panel input")], i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); } return; }
@@ -117,9 +120,10 @@ document.addEventListener("keydown", (e) => {
     if (d && !e.target.closest("input")) { e.preventDefault(); const l = sideData().list; if (l.length) { const i = l.findIndex((o) => o.s === st); st = l[(i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length)].s; draw(); map.look(st); $("side").querySelector(".cur")?.scrollIntoView({ block: "nearest" }); } }
   }
 });
-const B = connect((s) => { S = s; draw(); }, (x) => { set = { ...DEFAULTS, ...x }; draw(); });
+let B = null, ready; const known = new Promise((r) => { ready = r; });      // 覚えてある設定が届いてから、頼まれた所を開く
+ B = connect((s) => { S = s; draw(); }, (x) => { set = { ...DEFAULTS, ...x }; ready(); draw(); });
 const jump = () => { const h = decodeURIComponent(location.hash.slice(1)); if (!h) return; history.replaceState(null, "", location.pathname + location.search); const [k, name] = h.split("/"); if (k === "map" && name) ACT.see({ name }); else if (TABS.some((t) => t[0] === k)) go(k); };
-addEventListener("hashchange", jump); jump();
+await known; addEventListener("hashchange", jump); jump(); B.onGo?.((h) => { location.hash = encodeURIComponent(h); });
 setInterval(() => { sayN++; if (tab === "watch") draw(); }, 60000);
 // 絵：マウスに合わせて、奥と手前をわずかにずらす
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) $("hero").addEventListener("mousemove", (e) => { const r = $("hero").getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5; $("hero").style.setProperty("--x", x.toFixed(3)); });

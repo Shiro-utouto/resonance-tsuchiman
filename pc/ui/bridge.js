@@ -1,6 +1,7 @@
 // 画面と裏側のつなぎ。アプリでは window.pc（preload）が裏側の Feed とつなぐ。試し版では、このページの中で動かす
 import { Feed } from "../src/feed.js";
-export const DEFAULTS = { off: [], notif: true, widget: true, pick: false, boot: false, good: "" };
+import { DEFAULTS } from "../src/shell.js";
+export { DEFAULTS };
 export function connect(onState, onSet) {
   if (window.pc) { window.pc.on(onState, onSet); return window.pc; }
   let set = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("set") || "{}") };
@@ -9,7 +10,7 @@ export function connect(onState, onSet) {
   onSet(set); feed.start();
   addEventListener("storage", () => { set = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("set") || "{}") }; onSet(set); });
   return {
-    app: false, saveWatch: (w) => feed.saveWatch(w), dropWatch: (id) => feed.dropWatch(id), poll: () => feed.poll(), retry: () => feed.change("POST", "/retry", {}),
+    app: false, saveWatch: (w) => feed.saveWatch(w), dropWatch: (id) => feed.dropWatch(id), poll: () => feed.poll(),
     saveSet: (x) => { set = { ...set, ...x }; localStorage.setItem("set", JSON.stringify(set)); onSet(set); }, open: (to) => window.open("index.html#" + encodeURIComponent(to), "main"), menu: () => {},
   };
 }

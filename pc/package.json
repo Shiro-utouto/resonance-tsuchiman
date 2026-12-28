@@ -6,7 +6,8 @@
   "description": "レゾナンス通知マン PC版",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "start": "node build.mjs && electron ."
   },
   "dependencies": {
     "d3-selection": "3.0.1",
@@ -16,6 +17,9 @@
     "rbush": "4.0.1"
   },
   "devDependencies": {
+    "electron": "45.8.2",
     "esbuild": "0.28.2"
-  }
+  },
+  "main": "main.js",
+  "productName": "レゾナンス通知マン"
 }

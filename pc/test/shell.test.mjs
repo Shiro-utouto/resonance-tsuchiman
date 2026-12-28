@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AGAIN, cleanGo, cleanLink, cleanSet, letters, pickLetter, spot } from "../src/shell.js";
+const names = { items: { 1: "コハク", 2: "金箔酒" }, stations: { 10: "A駅", 11: "B駅" } }, K = "ab".repeat(32), T = 1_800_000_000;
+test("設定は知っている形だけ受け取る", () => assert.deepEqual(cleanSet({ notif: false, widget: "x", off: ["10", "10", "99", 3], bad: 1, good: "コハク" }, names.stations), { notif: false, off: ["10"], good: "コハク" }));
+test("住所と鍵の形", () => {
+  assert.deepEqual(cleanLink(" watch.example.test/x ", K + "\n"), { url: "https://watch.example.test", key: K });
+  for (const u of ["http://watch.example.test", "", "https://a:b@watch.example.test", "file:///c:/x", "http://127.0.0.1:1"]) assert.ok(cleanLink(u, K).error, u);
+  assert.equal(cleanLink("http://127.0.0.1:1", K, true).url, "http://127.0.0.1:1"); assert.ok(cleanLink("https://watch.example.test", "short").error);
+});
+test("通知の文。多い時と留守の間はまとめる", () => {
+  const e = { i: "1", s: "10", sd: "sell", op: "ge", t: 1000, v: 1200 };
+  assert.deepEqual(letters([e], names), [{ title: "コハクが届いた", body: "A駅で 1,200。目標は 1,000 以上", go: "map/コハク" }]); assert.match(letters([{ ...e, u: "pct", t: 110, q: 113 }], names)[0].body, /（113%）。目標は 110% 以上/);
+  assert.equal(letters([e, e, e], names).length, 3); assert.equal(letters([e, e], names, true)[0].title, "留守の間に2件が届いた"); assert.equal(letters([e, e, e, e], names).length, 1); assert.deepEqual(letters([], names), []);
+});
+test("PICKUPの通知は同じ商品で6時間に1回", () => {
+  const p = { sell: { 10: { 1: [100, T, 130] } } }, a = pickLetter(p, names, [], {}, T); assert.match(a.letter.body, /コハク/); assert.equal(pickLetter(p, names, [], a.told, T + 60).letter, null);
+  p.sell[10][1][1] = T + AGAIN; assert.ok(pickLetter(p, names, [], a.told, T + AGAIN).letter); assert.equal(pickLetter(p, names, ["10"], {}, T).letter, null);
+});
+test("小窓は、覚えた場所が画面の外なら右下へ", () => {
+  const m = { x: 0, y: 0, width: 1920, height: 1040 }; assert.deepEqual(spot({ x: 100, y: 50 }, [m], m, 340, 136), { x: 100, y: 50 }); assert.deepEqual(spot({ x: 2500, y: 50 }, [m], m, 340, 136), { x: 1564, y: 888 }); assert.deepEqual(spot(null, [m], m, 340, 136), { x: 1564, y: 888 });
+});
+test("行き先", () => { assert.equal(cleanGo("map/コハク"), "map/コハク"); assert.equal(cleanGo("http://x"), "watch"); assert.equal(cleanGo(null), "watch"); });

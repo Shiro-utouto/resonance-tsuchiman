@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Core } from "../../watcher/src/core.js";
 import { History } from "../../watcher/src/history.js";
 import { DatabaseSync } from "node:sqlite";
+import { may } from "../../watcher/src/auth.js";
 import { make } from "../../pc/build.mjs";
 const ROOT = fileURLToPath(new URL("../../pc/dist/", import.meta.url)), PORT = Number(process.env.PORT || 8790);
 if (!process.env.NOBUILD) await make();
@@ -47,6 +48,8 @@ http.createServer(async (q, r) => {
   if (u.pathname === "/mode") { mode = u.searchParams.get("case"); return send(200, {}); }          // 途中でつながらなくする
   if (u.pathname === "/next") { round++; const st = await core.get("status", {}); await core.store.put("status", { ...st, tried: 0 }); return send(200, { r: await core.tick() }); }   // 次の5分へ進める
   if (["/pc", "/prices", "/watch", "/watch/delete", "/retry"].includes(u.pathname)) {
+    if (process.env.KEY && q.headers.authorization !== "Bearer " + process.env.KEY) return send(401, {});
+    if (!may("pc", q.method, u.pathname)) return send(403, {});      // 本番のPC用の鍵と同じ決まり
     if (mode === "down") return send(503, {}); if (mode === "key") return send(401, {});
     const [code, b] = await core.api(q.method, u.pathname, text ? JSON.parse(text) : null, Object.fromEntries(u.searchParams)); return send(code, b);
   }

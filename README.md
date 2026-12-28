@@ -91,3 +91,13 @@ node tools/pc/server.mjs
 - 普通の画面は http://localhost:8790/ 、小窓は http://localhost:8790/widget.html
 - 場面を変える：`/reset?case=full`（ほかに wait、empty、many、long、down、key、refused、noprice）。5分後へ進める：`/next`
 - 計算の試験：`cd pc && npm test`。写真と操作の試験：`node pc/build.mjs` の後に `node tools/pc/shots.mjs 置き場 look`（ほかに act、size。Edgeを使う）
+
+## PC版のアプリ（Electron）
+
+- 動かす：`cd pc && npm start`。最初に見張り役の住所とPC用の鍵を聞く。鍵はWindowsの仕組み（safeStorage）で暗号化して、このPCの設定の置き場に残す。リポジトリにも配布物にも入れない
+- `main.js` が裏側（見張り役とのやり取り、小窓、通知、右下の印）、`preload.cjs` が画面との口、`src/shell.js` が裏側の計算
+- ×を押すと画面だけ閉じ、小窓と見張りは続く。終了は、右下の印か小窓の右クリックから
+- 「パソコンと一緒に始める」は、配布用に組み立てたアプリでだけ効く
+- 確かめる：`node pc/build.mjs` の後に `node tools/pc/app.mjs 置き場`。試験用の鍵と置き場を使うので、ふだんの設定には触らない。通知が本当に3回ほど出る
+- 印を作り直す：`pc/node_modules/.bin/electron tools/pc/icon.mjs`
+- PC用の鍵を作る：`node tools/pc/make_key.mjs`（GitHubの `PC_KEY` とクリップボードに入る）。効くのは「見張り役だけ置く」の後
