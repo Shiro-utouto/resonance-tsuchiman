@@ -6,6 +6,10 @@ const call = async (path, k) => { const r = await fetch(url + path, { headers: k
 console.log("鍵なし:", (await call("/state"))[0], "（401なら正しい）");
 const [s1, st] = await call("/state", key);
 console.log("状態:", s1, "見張り", st?.watches?.length, "件、端末の登録", st?.device);
+// 配ったAPKの鍵。端末の登録が済めば403。書き換えは、読めないと分かった時だけ空の中身で試す（登録の前に試すと見張りを変えかねない）
+const [sa1] = await call("/state", app);
+const put = async (path) => (await fetch(url + path, { method: "PUT", headers: { authorization: `Bearer ${app}` }, body: "{}" })).status;
+console.log("配った鍵:", sa1 === 403 ? `締め出し済み（読む 403、見張り ${await put("/watches")}、届け先 ${await put("/token")}）` : `まだ使える（${sa1}）。端末の登録がまだ`);
 const [s2, p] = await call("/prices", key);
 const rows = JSON.stringify(p?.prices ?? null);
 console.log("値段:", s2, "読み取りの状態", JSON.stringify(p?.status), "データ", rows.length, "文字");
