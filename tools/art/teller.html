@@ -53,11 +53,17 @@ float map(vec3 p){vec3 o=p;float d=1e3;mat=0.;
  float lo=sm(sm(th,rob,.10),seat,.09)+f*.5;
  bo=sm(bo,lo*.8,.08);
  if(bo<d){d=bo;mat=1.;}if(ml<d){d=ml;mat=1.;}
- // すねと靴
- float sh=cap(l,vec3(.175,-.25,-.47),vec3(.18,-.63,-.46),.085,.068);
- float ft=sm(cap(l*vec3(1.,1.12,1.),vec3(.18,-.755,-.45),vec3(.205,-.775,-.70),.082,.062),sh,.04);ft=max(ft,-.755-o.y);
- float cu=max(abs(length((l-vec3(.18,-.47,-.465)).xz)-.088)-.012,abs(o.y+.47+.01*sin(ka*5.))-.03);ft=min(ft,cu*.8);
- if(ft<d){d=ft;mat=8.;}
+ // 革の長靴。筒の折り返し、足首のしわと帯、縫い付けた底、かかと
+ float sh=cap(l,vec3(.175,-.25,-.455),vec3(.18,-.60,-.445),.106,.086)+.005*sin(o.y*70.+l.x*22.+o.z*18.)*smoothstep(-.44,-.54,o.y)*smoothstep(-.68,-.60,o.y);
+ float ft=sm(cap(l*vec3(1.,1.10,1.),vec3(.18,-.762,-.425),vec3(.207,-.796,-.700),.088,.086),sh,.07);
+ ft=sm(ft,cap(l,vec3(.183,-.60,-.47),vec3(.200,-.690,-.63),.070,.050),.06);
+ float yb=-.722-.022*smoothstep(-.54,-.63,o.z);ft=max(ft,yb-o.y);
+ vec2 fa2=vec2(l.x-.18,o.z+.42),fb2=vec2(.027,-.285);float fh=clamp(dot(fa2,fb2)/dot(fb2,fb2),0.,1.),fp=length(fa2-fb2*fh)-mix(.086,.090,fh)+.010*smoothstep(.0,.35,fh)*smoothstep(.75,.45,fh);
+ float so=max(fp,abs(o.y-yb+.004)-.010)*.8;float he=max(max(fp+.006,-.475-o.z),abs(o.y+.752)-.026)*.8;
+ float cu=max(abs(length((l-vec3(.177,-.44,-.452)).xz)-.120)-.014,abs(o.y+.44+.012*sin(ka*5.))-.042);ft=min(ft,cu*.8);
+ float ba=max(abs(length((l-vec3(.181,0.,-.452)).xz)-.097)-.010,abs(o.y+.592+(o.z+.448)*.30)-.019)*.8;
+ float bu=box(l-vec3(.205,-.560,-.563),vec3(.022,.025,.006),.004);bu=max(bu,-box(l-vec3(.205,-.560,-.563),vec3(.010,.012,.05),.0));
+ if(ft<d){d=ft;mat=8.;}if(ba<d){d=ba;mat=12.;}if(min(so,he)<d){d=min(so,he);mat=12.;}if(bu<d){d=bu;mat=4.;}
  // 座っているトランク。角の金具、革の帯、留め金
  vec3 t=o-vec3(0,-.415,.16);t.xz=ro(-.05)*t.xz;
  float bx=box(t,vec3(.60,.30,.30),.022);bx+=.004*smoothstep(.012,.0,abs(t.y-.09));
@@ -118,7 +124,7 @@ vec4 shot(vec2 fc){vec2 u=vec2((fc.x/R.x-.5)*3.36*R.x/R.y+.02,-1.0+fc.y/R.y*3.36
  vec3 al=vec3(.054,.039,.046);float sp=.10,gl=9.;
  if(M>1.5&&M<2.5){al=vec3(.28,.030,.036);sp=.25;}if(M>2.5&&M<3.5){al=vec3(.14,.030,.027);sp=.5;gl=22.;}if(M>3.5&&M<4.5){al=vec3(.62,.40,.16);sp=1.3;gl=18.;}
  if(M>4.5&&M<5.5)al=vec3(.0008);if(M>5.5&&M<6.5)al=vec3(1.,.8,.5);if(M>6.5&&M<7.5){al=vec3(.10,.070,.074);sp=.8;gl=12.;}
- if(M>7.5&&M<8.5){al=vec3(.075,.042,.032);sp=.7;gl=16.;}if(M>8.5&&M<9.5){al=vec3(.150,.066,.036);sp=.45;gl=14.;}if(M>9.5)al=vec3(.60,.46,.28);if(M>10.5){al=vec3(.23,.145,.065);sp=.9;gl=16.;}
+ if(M>7.5&&M<8.5){al=vec3(.105,.052,.034);sp=1.1;gl=20.;}if(M>8.5&&M<9.5){al=vec3(.150,.066,.036);sp=.45;gl=14.;}if(M>9.5)al=vec3(.60,.46,.28);if(M>11.5){al=vec3(.020,.013,.012);sp=.35;gl=14.;}else if(M>10.5){al=vec3(.23,.145,.065);sp=.9;gl=16.;}
  al*=.7+.7*fb(p*vec3(26.,9.,26.));
  vec3 bn=vec3(fb(p*34.),fb(p*34.+5.),fb(p*34.+9.))-.47;if(M<2.5||M>7.5)n=normalize(n+bn*.30);
  bool em=M>5.5&&M<6.5;
