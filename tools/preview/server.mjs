@@ -15,11 +15,11 @@ const T0 = now() - 420, prices = { buy: {}, sell: {} };
 for (const [m, ids] of Object.entries(byName)) {
   const base = Math.round(200 + rnd(m) ** 2 * 6000);
   ST.forEach((s, k) => {
-    if (rnd(m + s) > 0.55) (prices.sell[s] ??= {})[ids[k % ids.length]] = [Math.round(base * (0.8 + rnd(s + m) * 0.5)), T0 - k * 60];
-    if (rnd(s + m + "b") > 0.9) (prices.buy[s] ??= {})[ids[0]] = [Math.round(base * (0.6 + rnd(m + s + "c") * 0.3)), T0 - k * 60];
+    if (rnd(m + s) > 0.55) (prices.sell[s] ??= {})[ids[k % ids.length]] = [Math.round(base * (0.8 + rnd(s + m) * 0.5)), T0 - k * 60, Math.round(80 + rnd(s + m) * 50)];
+    if (rnd(s + m + "b") > 0.9) (prices.buy[s] ??= {})[ids[0]] = [Math.round(base * (0.6 + rnd(m + s + "c") * 0.3)), T0 - k * 60, Math.round(75 + rnd(m + s + "c") * 40)];
   });
 }
-// 同じ駅に、同じ名前で番号の違う品も1組混ぜる
+// 同じ駅に、同じ名前で番号の違う品も1組混ぜる。この2つはパーセントが分からない品も兼ねる
 for (const i of byName["ゲーム機"].slice(0, 2)) (prices.sell[ST[0]] ??= {})[i] = [i.endsWith("1") ? 900 : 950, T0];
 let S, down = false;
 function reset(kind = "full") {

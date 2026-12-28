@@ -68,6 +68,9 @@ button.leaf{padding:22px 24px 20px 16px}
 .watch .tag{display:inline-block;margin-right:7px;padding:0 6px;border:1px solid #6d5038;font-size:12px;line-height:18px;color:#d0ab7a}
 .watch .now{grid-column:3;grid-row:1;text-align:right;font:400 34px/1 var(--head);color:#f6ead0;letter-spacing:.01em}
 .watch .now small{display:block;font:500 12px/1.7 var(--body);color:var(--dust);letter-spacing:0}
+.pc{font-style:normal;font-family:var(--body);color:var(--dust);white-space:nowrap}.pc.up{color:#a3c48c}.pc.dn{color:#e07f80}
+.watch .now .pc{display:block;margin-top:5px;font-size:16px;font-weight:700;line-height:1;letter-spacing:0;text-shadow:none}
+.pickl em .pc{display:block;margin-top:5px;font-size:14px;text-align:right}.got b .pc{margin-left:8px;font-size:16px}
 .watch .aim{grid-column:2/4;display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:9px;padding-top:7px;border-top:1px solid #3d2b23;font-size:14px;color:#cdb898}
 .watch b{font-weight:700;color:var(--bone)}
 .watch .hit{color:var(--flame);text-shadow:0 0 12px #f2903c88}
@@ -205,7 +208,9 @@ nav [aria-current=page]::before{content:"";position:absolute;top:-4px;left:50%;w
    <p class="lab" id="l-s">駅</p><div class="row got" id="s-got" hidden><b></b><button type="button" class="re" data-a="resta">選び直す</button></div><div class="pickl" id="s-list" role="group" aria-labelledby="l-s"></div><p class="empty" id="s-no"></p>
    <p class="lab" id="l-op">知らせる向き</p>
    <div class="seg" id="sg-op" role="group" aria-labelledby="l-op"><button type="button" data-a="op" data-v="le">安くなったら</button><button type="button" data-a="op" data-v="ge">高くなったら</button></div>
-   <label for="f-t">目標の値段</label>
+   <p class="lab" id="l-u">目標の決め方</p>
+   <div class="seg" id="sg-u" role="group" aria-labelledby="l-u"><button type="button" data-a="unit" data-v="">値段</button><button type="button" data-a="unit" data-v="pct">パーセント</button></div>
+   <label for="f-t" id="l-ft">目標の値段</label>
    <div class="step"><button type="button" data-a="nud" data-v="-1" aria-label="目標を下げる">−</button><input class="box" type="text" id="f-t" inputmode="numeric" enterkeyhint="done" autocomplete="off"><button type="button" data-a="nud" data-v="1" aria-label="目標を上げる">＋</button></div>
    <p id="f-now"></p>
    <p class="vow" id="vow"></p><p class="warn" id="warn" role="status"></p>
@@ -274,6 +279,9 @@ const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({w:S.w,log:S.log,st:
 const n=x=>(Math.round(x*100)/100).toLocaleString('ja-JP'),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const item=i=>NAMES.items[i]||'商品 '+i,sta=s=>STS[s]||'駅 '+s;
 const ok=(w,v)=>w.op==='ge'?v>=w.t:v<=w.t,word=op=>op==='ge'?'以上':'以下',side=x=>x.sd==='buy'?'買う':'売る';
+// パーセントは相場チェッカーと同じ数字。u が 'pct' の見張りは、値段でなくパーセントを目標と比べる
+const pct=x=>x.u==='pct',num=(x,v)=>pct(x)?v+'%':n(v),val=(x,p)=>p?(pct(x)?p[2]:p[0])||null:null;
+const pc=p=>p&&p[2]?`<i class="pc${p[2]>100?' up':p[2]<100?' dn':''}">${p[2]}%</i>`:'';
 const hm=t=>{const d=new Date(t*1000),x=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return d.toDateString()===new Date().toDateString()?x:(d.getMonth()+1)+'/'+d.getDate()+' '+x};
 const ICON='<img src="art/face.webp" alt="">';
 // 目標に近いほど蝋燭が短くなり、届くと炎が高く上がる
@@ -287,13 +295,13 @@ const take=r=>{
  else net=r.status===401?'鍵が合わず、見張り役につながらない。アプリを組み立て直す必要がある。':S.dirty?'見張り役につながらない。変更はまだ届いていない。':'見張り役につながらない。前に見た値段を出している。';
  return r.status===200};
 let line=Promise.resolve(),rev=0;
-const sync=()=>line=line.then(async()=>{const at=rev,d=S.dirty,r=await call(d?'PUT':'GET',d?'/watches':'/state',d?{watches:S.w.map(({id,i,s,sd,op,t,on})=>({id,i,s,sd,op,t,on}))}:null);if(at!==rev)return;take(r);draw()});
+const sync=()=>line=line.then(async()=>{const at=rev,d=S.dirty,r=await call(d?'PUT':'GET',d?'/watches':'/state',d?{watches:S.w.map(({id,i,s,sd,op,t,on,u})=>({id,i,s,sd,op,t,on,u}))}:null);if(at!==rev)return;take(r);draw()});
 const change=()=>{rev++;S.dirty=true;keep();return sync()};
 const loadPrices=async()=>{if(busy)return;busy=true;const r=await call('GET','/prices');busy=false;if(r.status===200){P=r.body.prices;S.st=r.body.status}else take(r);draw()};
 const pr=f=>P&&P[f.sd]&&P[f.sd][f.s]&&P[f.sd][f.s][f.i]||null;
 
-function ntf(x){return `${ICON}<span class="top">レゾナンス通知マン・今</span><strong>${esc(item(x.i))}が ${n(x.v)}</strong><span>${esc(sta(x.s))}で${side(x)}値段／目標 ${n(x.t)} ${word(x.op)}に到達</span>${set.tale?`<em>${TALES[0]}</em>`:''}`}
-const sample=()=>{const w=S.w.find(w=>w.on)||S.w[0]||{i:'84700003',s:'83000006',sd:'sell',op:'ge',t:2400};return{...w,v:Math.round(w.t*(w.op==='ge'?1.02:.98))||1}};
+function ntf(x){return `${ICON}<span class="top">レゾナンス通知マン・今</span><strong>${esc(item(x.i))}が ${pct(x)?num(x,x.q):n(x.v)}</strong><span>${esc(sta(x.s))}で${side(x)}値段${pct(x)?' '+n(x.v):''}／目標 ${num(x,x.t)} ${word(x.op)}に到達</span>${set.tale?`<em>${TALES[0]}</em>`:''}`}
+const sample=()=>{const w=S.w.find(w=>w.on)||S.w[0]||{i:'84700003',s:'83000006',sd:'sell',op:'ge',t:2400},v=Math.round(w.t*(w.op==='ge'?1.02:.98))||1;return pct(w)?{...w,q:v,v:val(w,w.p)?Math.round(w.p[0]*v/w.p[2])||1:2400}:{...w,v}};
 
 function draw(){
  for(const v of['list','add','log','set'])$('v-'+v).hidden=v!==S.tab;
@@ -304,11 +312,11 @@ function draw(){
  $('sub').textContent=S.tab!=='list'?{add:'商品と駅と値段を決める',log:'届いた知らせをここに残す',set:'鳴らし方と静かな時間'}[S.tab]:on.length?`${on.length}件を見張り中。`+(st.read?`最後の確認 ${hm(st.read)}`:'最初の確認を待っている'):'いまは何も見張っていない';
  const err=net||(st.refused?'相場チェッカーに読み込みを断られたので、見張りを止めている。':st.fails>=2?`相場を${st.fails}回続けて読めていない。自動でまた試す。`:!S.device?'この端末がまだ通知先になっていない。設定の「通知が届かないとき」を見てほしい。':!N.notifOn()?'端末の設定で、このアプリの通知が止まっている。':'');
  $('err').hidden=!err;$('err').firstElementChild.textContent=err;$('retry').hidden=!st.refused||!!net;
- const L=S.w.map(w=>{const v=w.p?w.p[0]:null,hit=v!==null&&ok(w,v),gap=v===null?0:Math.abs(v-w.t);return{w,v,hit,gap,c:hit?1:v===null?0:Math.max(0,1-gap/w.t/.3)}}).sort((a,b)=>b.w.on-a.w.on||b.c-a.c);
- $('list').innerHTML=L.map(({w,v,hit,gap,c})=>`<button class="leaf${hit&&w.on?' lit':''}" data-a="edit" data-v="${w.id}"><span class="watch${w.on?'':' rest'}">${candle(c,hit,w.on)}<h3>${esc(item(w.i))}</h3><span class="st"><i class="tag" style="font-style:normal">${side(w)}</i>${esc(sta(w.s))}</span><span class="now"><small>${v===null?'値段':hm(w.p[1])+' の値'}</small>${v===null?'不明':n(v)}</span><span class="aim"><span>${n(w.t)} ${word(w.op)}で知らせる</span><b class="${hit&&w.on?'hit':''}">${!w.on?'休み中':v===null?'次の確認を待つ':hit?'目標に到達':'あと '+n(gap)}</b></span></span></button>`).join('')||'<div class="leaf" style="text-align:center"><h3>まだ何も見張っていない</h3><div class="orn"><b></b></div><p class="note">下の「追加」から、商品と目標の値段を決める。</p></div>';
+ const L=S.w.map(w=>{const v=val(w,w.p),hit=v!==null&&ok(w,v),gap=v===null?0:Math.abs(v-w.t);return{w,v,hit,gap,c:hit?1:v===null?0:Math.max(0,1-gap/w.t/.3)}}).sort((a,b)=>b.w.on-a.w.on||b.c-a.c);
+ $('list').innerHTML=L.map(({w,v,hit,gap,c})=>`<button class="leaf${hit&&w.on?' lit':''}" data-a="edit" data-v="${w.id}"><span class="watch${w.on?'':' rest'}">${candle(c,hit,w.on)}<h3>${esc(item(w.i))}</h3><span class="st"><i class="tag" style="font-style:normal">${side(w)}</i>${esc(sta(w.s))}</span><span class="now"><small>${w.p?hm(w.p[1])+' の値':'値段'}</small>${w.p?n(w.p[0])+pc(w.p):'不明'}</span><span class="aim"><span>${num(w,w.t)} ${word(w.op)}で知らせる</span><b class="${hit&&w.on?'hit':''}">${!w.on?'休み中':v===null?'次の確認を待つ':hit?'目標に到達':'あと '+num(w,gap)}</b></span></span></button>`).join('')||'<div class="leaf" style="text-align:center"><h3>まだ何も見張っていない</h3><div class="orn"><b></b></div><p class="note">下の「追加」から、商品と目標の値段を決める。</p></div>';
  const X=L.filter(x=>x.w.on),pool=SAY[!X.length?'none':X.some(x=>x.hit)?'hit':X.some(x=>x.c>.75)?'near':'wait'];$('say').textContent=pool[sayN%pool.length];
  $('sample').innerHTML=`<div class="ntf">${ntf(sample())}</div>`;
- $('log').innerHTML=S.log.map(x=>`<div class="log"><time>${hm(x.at)}</time><span>${esc(item(x.i))}</span><b>${n(x.v)}</b><small>${esc(sta(x.s))}で${side(x)}値段<br>目標 ${n(x.t)} ${word(x.op)}</small></div>`).join('')||'<p class="note">まだ知らせはない。目標に届くと、ここに残る。</p>';
+ $('log').innerHTML=S.log.map(x=>`<div class="log"><time>${hm(x.at)}</time><span>${esc(item(x.i))}</span><b>${pct(x)?num(x,x.q):n(x.v)}</b><small>${esc(sta(x.s))}で${side(x)}値段${pct(x)?' '+n(x.v):''}<br>目標 ${num(x,x.t)} ${word(x.op)}</small></div>`).join('')||'<p class="note">まだ知らせはない。目標に届くと、ここに残る。</p>';
  for(const[i,k]of[['q','quiet'],['vib','vib'],['tale','tale']])$(i).setAttribute('aria-checked',!!set[k]);
  $('qt').hidden=!set.quiet;$('q-a').value=set.a;$('q-b').value=set.b;
  $('snd').innerHTML=SND.map(([k,l])=>`<button data-a="snd" data-v="${k}" aria-pressed="${k===set.snd}">${l}</button>`).join('');
@@ -319,7 +327,7 @@ function draw(){
 
 // 追加・編集
 // 同じ商品でも駅ごとに番号が違う。商品は名前（m）で選び、駅（s）を決めたときに番号（i）も決まる
-const newF=()=>({id:0,m:'',i:'',s:'',sd:'sell',op:'ge',t:''});
+const newF=()=>({id:0,m:'',i:'',s:'',sd:'sell',op:'ge',u:'',t:''});
 let NM=null,NMp=null;
 const ssOf=(sd,m)=>{const a=[];for(const s in P[sd])for(const i in P[sd][s])if(item(i)===m)a.push([s,i,P[sd][s][i][0]]);return a.sort((x,y)=>(x[2]-y[2])*(sd==='buy'?1:-1))};
 // 同じ駅に同じ名前で番号の違う品があるときだけ、番号の末尾を添えて見分ける
@@ -333,27 +341,28 @@ function goods(sd){ // いま値段が出ている商品だけを、1つの名�
 const only=f=>{const a=ssOf(f.sd,f.m);if(a.length===1){f.s=a[0][0];f.i=a[0][1]}};
 const kana=s=>s.normalize('NFKC').toLowerCase().replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
 function form(){
- const f=S.f||(S.f=newF()),p=pr(f),t=+f.t;
+ const f=S.f||(S.f=newF()),p=pr(f),t=+f.t,c=val(f,p);
  $('fttl').textContent=f.id?'この見張りを直す':'新しい見張り';
- for(const[g,v]of[['sg-op',f.op],['sg-sd',f.sd]])$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+ for(const[g,v]of[['sg-op',f.op],['sg-sd',f.sd],['sg-u',f.u]])$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  $('chosen').hidden=!f.m;$('chosen').querySelector('b').textContent=f.m;$('seek').hidden=!!f.m;
  if(!f.m){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(m=>kana(m).includes(q)):G;
   $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(m=>`<button type="button" data-a="item" data-v="${esc(m)}"><span>${esc(m)}</span></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
  const ss=f.m&&P?ssOf(f.sd,f.m):[];
  if(f.s&&!ss.some(x=>x[0]===f.s&&x[1]===f.i))ss.unshift([f.s,f.i]);
  const none=!f.m?'先に商品を選ぶ':!P?'値段の表を読み込んでいる。':ss.length?'':'いま値段の出ている駅がない';
- $('s-got').hidden=!f.s;$('s-got').querySelector('b').innerHTML=f.s?esc(staOf(ss,f.s,f.i))+(p?`<span>${n(p[0])}</span>`:''):'';$('s-got').querySelector('button').hidden=ss.length<2;
+ $('s-got').hidden=!f.s;$('s-got').querySelector('b').innerHTML=f.s?esc(staOf(ss,f.s,f.i))+(p?`<span>${n(p[0])}</span>`+pc(p):''):'';$('s-got').querySelector('button').hidden=ss.length<2;
  $('s-no').hidden=!!f.s||!none;$('s-no').textContent=none;$('s-list').hidden=!!f.s||!!none;
- $('s-list').innerHTML=f.s?'':ss.map(([s,i])=>{const q=pr({...f,s,i});return `<button type="button" data-a="sta" data-v="${s},${i}"><span>${esc(staOf(ss,s,i))}${q?`<small>${hm(q[1])} の値</small>`:''}</span>${q?`<em>${n(q[0])}</em>`:''}</button>`}).join('');
+ $('s-list').innerHTML=f.s?'':ss.map(([s,i])=>{const q=pr({...f,s,i});return `<button type="button" data-a="sta" data-v="${s},${i}"><span>${esc(staOf(ss,s,i))}${q?`<small>${hm(q[1])} の値</small>`:''}</span>${q?`<em>${n(q[0])}${pc(q)}</em>`:''}</button>`}).join('');
  if($('f-t').value!==f.t)$('f-t').value=f.t;
- $('f-now').textContent=p?`いま${side(f)}値段は ${n(p[0])}（${hm(p[1])} の値）`:'';
- const full=f.i&&f.s&&t>0,dup=full&&S.w.some(w=>w.id!==f.id&&w.i===f.i&&w.s===f.s&&w.sd===f.sd&&w.op===f.op&&w.t===t),many=!f.id&&S.w.length>=50;
- $('vow').textContent=full?`${sta(f.s)}で${f.m}を${side(f)}値段が ${n(t)} ${word(f.op)}になったら知らせる。`:'商品と駅と目標の値段を決める。';
- $('warn').textContent=many?'見張りは50件まで。':dup?'同じ見張りがもうある。':full&&p&&ok(f,p[0])?'もう目標に届いている。加えるとすぐ知らせる。':'';
- $('save').disabled=!full||dup||many;$('save').textContent=f.id?'直して保存する':'見張りに加える';
+ $('l-ft').textContent=pct(f)?'目標のパーセント':'目標の値段';
+ $('f-now').textContent=p?`いま${side(f)}値段は ${n(p[0])}（${p[2]?p[2]+'%・':''}${hm(p[1])} の値）`:'';
+ const full=f.i&&f.s&&t>0,blind=full&&p&&c===null,dup=full&&S.w.some(w=>w.id!==f.id&&w.i===f.i&&w.s===f.s&&w.sd===f.sd&&w.op===f.op&&w.t===t&&pct(w)===pct(f)),many=!f.id&&S.w.length>=50;
+ $('vow').textContent=full?`${sta(f.s)}で${f.m}を${side(f)}値段が ${num(f,t)} ${word(f.op)}になったら知らせる。`:`商品と駅と目標の${pct(f)?'パーセント':'値段'}を決める。`;
+ $('warn').textContent=many?'見張りは50件まで。':dup?'同じ見張りがもうある。':blind?'この商品はいまパーセントが分からない。値段で決めてほしい。':full&&c!==null&&ok(f,c)?'もう目標に届いている。加えるとすぐ知らせる。':'';
+ $('save').disabled=!full||dup||many||blind;$('save').textContent=f.id?'直して保存する':'見張りに加える';
  $('more').hidden=!f.id;const w=S.w.find(w=>w.id===f.id);$('b-rest').textContent=w&&!w.on?'また見張る':'休ませる';
 }
-function auto(){const f=S.f,p=pr(f);if(!p)return;const v=p[0],u=v<200?1:10;f.t=String(Math.max(1,Math.round(v*(f.op==='ge'?1.1:.9)/u)*u))}
+function auto(){const f=S.f,p=pr(f);if(!p)return;if(pct(f)){f.t=p[2]?String(Math.min(999,Math.max(1,p[2]+(f.op==='ge'?10:-10)))):'';return}const v=p[0],u=v<200?1:10;f.t=String(Math.max(1,Math.round(v*(f.op==='ge'?1.1:.9)/u)*u))}
 function go(t){S.tab=t;draw();$('main').scrollTop=0;if(t==='add')loadPrices()}
 // アプリの新しい版。探す、落とす、確かめるのはアプリの側
 const UWHY={net:'見張り役につながらず、新しい版を探せなかった。',broken:'落としたものが欠けていたので捨てた。もう一度探してほしい。',wrong:'署名の違うものが届いたので、入れずに捨てた。'};
@@ -371,7 +380,7 @@ const act={
  tab:v=>{if(v==='add'){S.f=S.f&&!S.f.id?S.f:newF()}go(v)},
  again:()=>{sync()},
  retry:async()=>{take(await call('POST','/retry'));draw()},
- edit:v=>{const w=S.w.find(w=>w.id===+v);S.f={id:w.id,m:item(w.i),i:w.i,s:w.s,sd:w.sd,op:w.op,t:String(w.t)};go('add')},
+ edit:v=>{const w=S.w.find(w=>w.id===+v);S.f={id:w.id,m:item(w.i),i:w.i,s:w.s,sd:w.sd,op:w.op,u:w.u||'',t:String(w.t)};go('add')},
  item:v=>{const f=S.f;f.m=v;f.i=f.s=f.t='';only(f);find='';$('f-q').value='';auto();draw()},
  sta:v=>{const f=S.f;[f.s,f.i]=v.split(',');auto();draw()},
  resta:()=>{S.f.s=S.f.i='';draw()},
@@ -381,11 +390,12 @@ const act={
    if(b.length===1)f.i=b[0][1];else{f.i=f.s='';if(P&&f.m)only(f)}}
   auto();draw()},
  op:v=>{S.f.op=v;if(!S.f.id)auto();draw()},
- nud:v=>{const t=+S.f.t||0,u=t>=2000?50:t>=300?10:1;S.f.t=String(Math.max(1,t+v*u));draw()},
+ unit:v=>{const f=S.f;if(f.u===v)return;f.u=v;f.t='';auto();draw()},
+ nud:v=>{const t=+S.f.t||0,k=pct(S.f),u=k?1:t>=2000?50:t>=300?10:1;S.f.t=String(Math.min(k?999:9999999,Math.max(1,t+v*u)));draw()},
  rest:()=>{const w=S.w.find(w=>w.id===S.f.id);w.on=w.on?0:1;S.f=null;change();go('list');toast(w.on?'また見張りはじめた。':'見張りを休ませた。')},
  del:()=>{const k=S.w.findIndex(w=>w.id===S.f.id),[w]=S.w.splice(k,1);S.f=null;change();go('list');toast(item(w.i)+'の見張りを消した。',()=>{S.w.splice(k,0,w);change()})},
  undo:()=>{undo&&undo();undo=null;$('toast').hidden=true;draw()},
- test:async()=>{toast('見張り役から通知を送っている。');const {i,s,sd,op,t,v}=sample(),r=await call('POST','/test',{i,s,sd,op,t,v});toast(r.status===200&&r.body.result==='sent'?'送った。まもなく届く。':r.body&&r.body.result==='gone'?'この端末の登録が切れていた。アプリを開き直してからもう一度。':'送れなかった。設定の「通知が届かないとき」を見てほしい。')},
+ test:async()=>{toast('見張り役から通知を送っている。');const {i,s,sd,op,t,v,u,q}=sample(),r=await call('POST','/test',{i,s,sd,op,t,v,u,q});toast(r.status===200&&r.body.result==='sent'?'送った。まもなく届く。':r.body&&r.body.result==='gone'?'この端末の登録が切れていた。アプリを開き直してからもう一度。':'送れなかった。設定の「通知が届かないとき」を見てほしい。')},
  tog:v=>{set[v]=!set[v];save()},
  snd:v=>{set.snd=v;save();N.play(v)},
  look:()=>N.look(),
@@ -394,14 +404,14 @@ const act={
  bat:()=>N.openApp()
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](b.dataset.v&&/^-?1$/.test(b.dataset.v)&&b.dataset.a==='nud'?+b.dataset.v:b.dataset.v)});
-act.save=()=>{const f=S.f;if($('save').disabled)return;const w={i:f.i,s:f.s,sd:f.sd,op:f.op,t:+f.t,p:pr(f)};
+act.save=()=>{const f=S.f;if($('save').disabled)return;const w={i:f.i,s:f.s,sd:f.sd,op:f.op,u:f.u,t:+f.t,p:pr(f)};
  if(f.id)Object.assign(S.w.find(x=>x.id===f.id),w);else S.w.push({...w,id:Date.now(),on:1});
  S.f=null;if(document.activeElement)document.activeElement.blur();change();go('list');toast(f.id?'見張りを直した。':'見張りに加えた。')};
 // キーボードの決定では加えず、キーボードを閉じるだけ。加えるのはボタンだけ
 $('form').addEventListener('submit',e=>e.preventDefault());
 $('form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();e.target.blur()}});
 $('f-q').addEventListener('input',e=>{find=e.target.value;form()});
-$('f-t').addEventListener('input',e=>{S.f.t=e.target.value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,'').slice(0,7);form()});
+$('f-t').addEventListener('input',e=>{S.f.t=e.target.value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\D/g,'').slice(0,pct(S.f)?3:7);form()});
 for(const[i,k]of[['q-a','a'],['q-b','b']])$(i).addEventListener('change',e=>{if(e.target.value)set[k]=e.target.value;save()});
 // 端末の「戻る」。最初の画面なら false を返し、アプリを閉じてもらう
 window.goBack=()=>{if(S.tab==='list')return false;S.f=null;go('list');return true};

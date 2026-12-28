@@ -139,3 +139,32 @@ test("新しい版は、登録のある端末に1回だけ伝える", async () =
   r.core.env.APP_CODE = "4"; await r.core.announce(); await r.core.announce(); assert.equal(r.pushes.length, 2);
   const none = rig(); await none.token(); await none.core.announce(); assert.equal(none.pushes.length, 0);
 });
+test("パーセントは quota の100倍を丸めた数。分からなければ付けない", () => {
+  const at = (quota) => compact({ stations: [{ stationId: "8", buyItems: [{ itemId: "1", price: 100, ti: T0, quota }], sellItems: [{ itemId: "2", price: 50, ti: T0, quota }] }] }, T0);
+  assert.deepEqual(at(1.16), { sell: { 8: { 1: [100, T0, 116] } }, buy: { 8: { 2: [50, T0, 116] } } });
+  assert.equal(at(1.005 + 0.0001).sell[8][1][2], 101);
+  for (const q of [undefined, null, 0, -1, "x", NaN]) assert.deepEqual(at(q).sell[8][1], [100, T0]);
+});
+test("パーセントの目標は、値段でなくパーセントで届く", async () => {
+  const r = rig(); await r.token(); const w = { ...W, t: 120, u: "pct" }; await r.set([w]);
+  let quota = 1.19; r.answer = () => Response.json({ stations: [{ stationId: W.s, buyItems: [{ itemId: W.i, price: 2067, ti: r.now, quota }] }] });
+  await r.go(); assert.equal(r.pushes.length, 0);          // 値段は120を超えているが、119%なので知らせない
+  quota = 1.2; await r.go(); await r.go(); assert.equal(r.pushes.length, 1);
+  assert.deepEqual({ ...r.pushes[0].data, at: 0 }, { kind: "hit", id: "1", i: W.i, s: W.s, sd: "sell", op: "ge", t: "120", v: "2067", u: "pct", q: "120", at: 0 });
+  assert.equal(r.m.get("log")[0].q, 120);
+  quota = undefined; await r.go(); quota = 1.3; await r.go(); assert.equal(r.pushes.length, 1);   // 分からない間は前の状態のまま
+  quota = 1; await r.go(); quota = 1.2; await r.go(); assert.equal(r.pushes.length, 2);
+  await r.set([{ ...w, op: "le", t: 110 }]); quota = 1.1; await r.go(); assert.equal(r.pushes.length, 3);
+});
+test("値段の目標は、パーセントの有無で変わらない。0.5までの見張りもそのまま", () => {
+  assert.deepEqual(mergeWatches([W], []), [{ ...W, hit: 0 }]); assert.deepEqual(mergeWatches([{ ...W, u: "" }], []), [{ ...W, hit: 0 }]);
+  assert.equal(mergeWatches([W], [{ ...W, hit: 1 }])[0].hit, 1);                    // 入れ替わっても、知らせ直さない
+  assert.equal(mergeWatches([{ ...W, t: 120, u: "pct" }], [{ ...W, t: 120, hit: 1 }])[0].hit, 0);   // 決め方を変えたら新しい目標
+  for (const x of [{ u: "x", t: 120 }, { u: "pct", t: 1000 }, { u: "pct", t: 1.5 }, { u: "pct", t: 0 }]) assert.equal(mergeWatches([{ ...W, ...x }], []), null);
+  for (const p of [[2400, T0], [2400, T0, 50]]) assert.deepEqual(evaluate([{ ...W, hit: 0 }], { sell: { [W.s]: { [W.i]: p } } }, T0).hits, [{ id: 1, i: W.i, s: W.s, sd: "sell", op: "ge", t: 2400, v: 2400, ti: T0 }]);
+});
+test("試しの通知はパーセントの見本でも届く", async () => {
+  const r = rig(); await r.token(); const x = { i: W.i, s: W.s, sd: "sell", op: "ge", t: 120, v: 2100, u: "pct", q: 122 };
+  await r.core.api("POST", "/test", x); assert.deepEqual(r.pushes.at(-1).data, { kind: "test", i: x.i, s: x.s, sd: "sell", op: "ge", t: "120", v: "2100", u: "pct", q: "122" });
+  await r.core.api("POST", "/test", { ...x, q: undefined }); assert.deepEqual(r.pushes.at(-1).data, { kind: "test" });
+});

@@ -12,8 +12,8 @@ export function release(env) {
 
 // 試しの通知に載せる見本の中身。0.4 までのアプリは何も渡さないので、そのときは空のまま送る
 function sampleOf(b) {
-  const w = b && mergeWatches([{ ...b, id: 1, on: 1 }], [])?.[0], v = Number(b?.v);
-  return w && v > 0 && v < 1e9 ? { i: w.i, s: w.s, sd: w.sd, op: w.op, t: w.t, v } : {};
+  const w = b && mergeWatches([{ ...b, id: 1, on: 1 }], [])?.[0], v = Number(b?.v), q = Number(b?.q);
+  return w && v > 0 && v < 1e9 && (!w.u || q > 0 && q < 1e4) ? { i: w.i, s: w.s, sd: w.sd, op: w.op, t: w.t, v, ...(w.u ? { u: w.u, q } : {}) } : {};
 }
 
 export class Core {
@@ -64,7 +64,7 @@ export class Core {
     const { hits, watches } = evaluate(await this.get("watches", []), prices, now);
     const sent = [];
     for (const h of hits) {
-      const r = await this.push({ kind: "hit", id: h.id, i: h.i, s: h.s, sd: h.sd, op: h.op, t: h.t, v: h.v, at: now }, now);
+      const r = await this.push({ kind: "hit", id: h.id, i: h.i, s: h.s, sd: h.sd, op: h.op, t: h.t, v: h.v, ...(h.u ? { u: h.u, q: h.q } : {}), at: now }, now);
       if (r !== "sent") continue;    // 送れなければ印をつけず、次の回にもう一度試す
       watches.find((w) => w.id === h.id).hit = 1;
       sent.push({ ...h, at: now });

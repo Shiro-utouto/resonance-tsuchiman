@@ -68,6 +68,15 @@ for t in お知らせ:log 追加:add 設定:set 見張り:list; do ui tap "${t%:
 # 商品は名前で1行、駅は次の欄で1回だけ選ぶ
 ui tap 追加; sleep 2; ui tap マラカイト; sleep 3; shot pick-1-item; ui tap 嵐心城; sleep 3; shot pick-2-station
 want "商品と駅を1回ずつ選べば値段が出る" ui wait "いま売る値段は 2,450" 15
+# パーセントの目標
+adb shell input swipe 500 1500 500 700 300; sleep 2; ui tap パーセント; sleep 3; shot pct-1-form
+want "パーセントで目標を決められる" ui wait "126% 以上になったら" 15
+adb shell input keyevent 3
+api PUT /watches '{"watches":[{"id":1,"i":"84700003","s":"83000006","sd":"sell","op":"ge","t":2400,"on":1},{"id":2,"i":"84700003","s":"83000006","sd":"sell","op":"ge","t":110,"on":1,"u":"pct"}]}' > /dev/null
+want "パーセントの目標に届いた通知が来る" note "マラカイトが 116%"
+adb shell cmd statusbar expand-notifications; sleep 3; shot pct-2-hit; adb shell cmd statusbar collapse
+adb shell am start -n $PKG/.MainActivity; sleep 5; ui tap 見張り; sleep 3; shot pct-3-list
+want "一覧にパーセントの目標が出る" ui wait "110% 以上で知らせる" 15
 # 試しの通知は、画面の見本と同じ形で届く。記録と「知らせ済み」の印は変わらない
 mark() { api GET /state | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([d["log"],[[w["id"],w["hit"]] for w in d["watches"]]]))'; }
 ui tap お知らせ; sleep 3; shot test-1-sample; M=$(mark); ui tap 通知を試しに送る

@@ -52,8 +52,9 @@ final class Notify {
         String kind = String.valueOf(d.get("kind")), title, text;
         boolean hit = kind.equals("hit"), test = kind.equals("test");
         if (hit || test && d.get("i") != null) {   // 試しの通知も、画面の見本と同じ形にする。本物と取り違えないよう、頭に印をつける
-            title = (test ? "【試し】" : "") + Names.item(c, d.get("i")) + "が " + num(d.get("v"));
-            text = Names.station(c, d.get("s")) + "で" + ("buy".equals(d.get("sd")) ? "買う" : "売る") + "値段／目標 " + num(d.get("t")) + " " + ("ge".equals(d.get("op")) ? "以上" : "以下") + "に到達";
+            boolean pct = "pct".equals(d.get("u"));   // パーセントで決めた目標は、パーセントを先に書く
+            title = (test ? "【試し】" : "") + Names.item(c, d.get("i")) + "が " + (pct ? num(d.get("q")) + "%" : num(d.get("v")));
+            text = Names.station(c, d.get("s")) + "で" + ("buy".equals(d.get("sd")) ? "買う" : "売る") + "値段" + (pct ? " " + num(d.get("v")) : "") + "／目標 " + num(d.get("t")) + (pct ? "%" : "") + " " + ("ge".equals(d.get("op")) ? "以上" : "以下") + "に到達";
         } else if (kind.equals("trouble")) {
             title = "相場を読めていない";
             text = "refused".equals(d.get("why")) ? "相場チェッカーに断られたので、見張りを止めた。アプリを開いて確かめてほしい。" : "1時間続けて値段を読めていない。自動でまた試す。";

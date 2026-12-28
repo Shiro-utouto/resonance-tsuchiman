@@ -57,6 +57,18 @@ await seek("sell", "ゲーム機"); await click("#hits button"); { const t = awa
     if ((await text("#chosen b")) !== m) continue; if (await js("document.querySelector('#s-got').hidden")) await click("#s-list button"); if (await js("document.querySelector('#save').disabled")) continue;
     await click("#save"); const v = (await state()).find((w) => w.id === w0.id); done++; if (v.sd !== sd || !good(v, m)) wrong++; }
   ok(`買う・売るを切り替えて保存しても番号が合う（${done}件）`, done > 0 && !wrong); }
+// パーセントの目標
+await load("full"); ok("一覧にパーセントが出る", (await js("document.querySelectorAll('#list .now .pc').length")) === 4);
+await seek("sell", "マラカイト"); await click("#hits button"); ok("駅の一覧にもパーセントが出る", await js("[...document.querySelectorAll('#s-list button')].every(b=>/%$/.test(b.textContent))")); await flat("駅の一覧（パーセント）");
+await click("#s-list button"); const yen = await js("document.querySelector('#f-t').value"); await click("[data-a=unit][data-v=pct]");
+{ const q = +(await text("#s-got .pc")).replace("%", ""), t = +(await js("document.querySelector('#f-t').value")); ok("パーセントに切り替えると、いまの10%上が入る", q > 0 && t === q + 10 && (await text("#vow")).includes(t + "% 以上"));
+  await click("[data-a=nud][data-v='1']"); ok("＋で1%上がる", +(await js("document.querySelector('#f-t').value")) === t + 1); await flat("追加（パーセント）");
+  await click("[data-a=unit][data-v='']"); ok("値段に戻すと値段の目標に戻る", (await js("document.querySelector('#f-t').value")) === yen); await click("[data-a=unit][data-v=pct]"); await click("#save");
+  const w = (await state()).slice(-1)[0]; ok("パーセントの見張りとして届く", w.u === "pct" && w.t === t && w.p[2] === q); ok("一覧にあと何%かが出る", (await text(`#list [data-v="${w.id}"] .aim`)).includes("あと 10%")); await flat("見張り（パーセント）");
+  await click(`#list [data-v="${w.id}"]`); ok("直す画面でもパーセントのまま", (await js("document.querySelector('#sg-u [aria-pressed=true]').dataset.v")) === "pct" && (await js("document.querySelector('#f-t').value")) === String(t)); await click("[data-a=unit][data-v='']"); await click("#save"); { const v = (await state()).find((x) => x.id === w.id); ok("値段の見張りに変えられる", !v.u && v.t === +yen); }
+  for (const x of (await state()).filter((x) => x.id !== w.id)) { await tab("list"); await click(`#list [data-v="${x.id}"]`); await click("[data-a=del]"); await nap(150); }
+  await tab("list"); await click("#list .leaf"); await click("[data-a=unit][data-v=pct]"); await click("#save"); await nap(400); await tab("log"); await click("[data-a=test]"); await nap(500); const a = JSON.parse((await (await fetch("http://localhost:8787/state")).json()).asked); ok("パーセントの見本と同じ中身で頼む", a.u === "pct" && (await text("#sample strong")) === `マラカイトが ${a.q}%` && (await text("#sample")).includes(`売る値段 ${a.v.toLocaleString("ja-JP")}／目標 ${a.t}%`)); }
+await seek("sell", "ゲーム機"); await click("#hits button"); await js("[...document.querySelectorAll('#s-list button')].find(b=>b.textContent.includes('番号')).click()"); await click("[data-a=unit][data-v=pct]"); await js("(()=>{const q=document.querySelector('#f-t');q.value='120';q.dispatchEvent(new Event('input'))})()"); ok("パーセントの分からない品は、パーセントでは加えられない", (await js("document.querySelector('#save').disabled")) && (await text("#warn")).includes("パーセントが分からない"));
 await load("full");
 await tab("list"); await click("#list .leaf"); await until("!document.querySelector('#more').hidden"); ok("押すと直す画面になる", (await text("#ttl")) === "見張りを直す"); await flat("直す"); await js("document.querySelector('#main').scrollTop=9999"); await shot("a4-edit");
 await click("[data-a=rest]"); await nap(400); ok("休ませられる", (await text("#list")).includes("休み中"));
