@@ -1,0 +1,18 @@
+# 月の絵を描く。tools/art/moon.py を変えたときだけ動く。鍵は使わない。
+name: 月を描く
+on:
+  push:
+    paths: [tools/art/moon.py]
+permissions:
+  contents: read
+jobs:
+  moon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy==2.1.3 pillow==11.0.0
+          mkdir /tmp/moon && /tmp/v/bin/python tools/art/moon.py /tmp/moon && ls -l /tmp/moon
+      - uses: actions/upload-artifact@v4
+        with: { name: moon, path: /tmp/moon, retention-days: 3 }
