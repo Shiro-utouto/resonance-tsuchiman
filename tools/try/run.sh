@@ -68,6 +68,13 @@ for t in お知らせ:log 追加:add 設定:set 見張り:list; do ui tap "${t%:
 # 商品は名前で1行、駅は次の欄で1回だけ選ぶ
 ui tap 追加; sleep 2; ui tap マラカイト; sleep 3; shot pick-1-item; ui tap 嵐心城; sleep 3; shot pick-2-station
 want "商品と駅を1回ずつ選べば値段が出る" ui wait "いま売る値段は 2,450" 15
+# 試しの通知は、画面の見本と同じ形で届く。記録と「知らせ済み」の印は変わらない
+mark() { api GET /state | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([d["log"],[[w["id"],w["hit"]] for w in d["watches"]]]))'; }
+ui tap お知らせ; sleep 3; shot test-1-sample; M=$(mark); ui tap 通知を試しに送る
+want "試しの通知が見本と同じ形で届く" note "【試し】マラカイトが 2,448"
+adb shell cmd statusbar expand-notifications; sleep 3; shot test-2-arrived; adb shell cmd statusbar collapse; sleep 1
+want "試しに送っても、記録と印は変わらない" test "$M" = "$(mark)"
+api POST /test; echo; want "中身なしで頼んでも、これまでの文面で届く" note "見張り役からこの端末まで届いた"
 
 # だめなものは入れない: 署名違い、中身が欠けたもの
 serve 102; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 5; ui tap 設定

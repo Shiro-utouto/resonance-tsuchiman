@@ -385,7 +385,7 @@ const act={
  rest:()=>{const w=S.w.find(w=>w.id===S.f.id);w.on=w.on?0:1;S.f=null;change();go('list');toast(w.on?'また見張りはじめた。':'見張りを休ませた。')},
  del:()=>{const k=S.w.findIndex(w=>w.id===S.f.id),[w]=S.w.splice(k,1);S.f=null;change();go('list');toast(item(w.i)+'の見張りを消した。',()=>{S.w.splice(k,0,w);change()})},
  undo:()=>{undo&&undo();undo=null;$('toast').hidden=true;draw()},
- test:async()=>{toast('見張り役から通知を送っている。');const r=await call('POST','/test');toast(r.status===200&&r.body.result==='sent'?'送った。まもなく届く。':r.body&&r.body.result==='gone'?'この端末の登録が切れていた。アプリを開き直してからもう一度。':'送れなかった。設定の「通知が届かないとき」を見てほしい。')},
+ test:async()=>{toast('見張り役から通知を送っている。');const {i,s,sd,op,t,v}=sample(),r=await call('POST','/test',{i,s,sd,op,t,v});toast(r.status===200&&r.body.result==='sent'?'送った。まもなく届く。':r.body&&r.body.result==='gone'?'この端末の登録が切れていた。アプリを開き直してからもう一度。':'送れなかった。設定の「通知が届かないとき」を見てほしい。')},
  tog:v=>{set[v]=!set[v];save()},
  snd:v=>{set.snd=v;save();N.play(v)},
  look:()=>N.look(),

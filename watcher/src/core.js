@@ -10,6 +10,12 @@ export function release(env) {
   return code > 0 && size > 0 && /^[0-9a-f]{64}$/.test(sha256) ? { code, name: `0.${code}`, size, sha256 } : null;
 }
 
+// 試しの通知に載せる見本の中身。0.4 までのアプリは何も渡さないので、そのときは空のまま送る
+function sampleOf(b) {
+  const w = b && mergeWatches([{ ...b, id: 1, on: 1 }], [])?.[0], v = Number(b?.v);
+  return w && v > 0 && v < 1e9 ? { i: w.i, s: w.s, sd: w.sd, op: w.op, t: w.t, v } : {};
+}
+
 export class Core {
   // store: get/put、fetcher: fetch、clock: 今の秒
   constructor(store, env, fetcher, clock) {
@@ -104,7 +110,7 @@ export class Core {
       await this.store.put("token", body.token);
       return [200, { ok: true }];
     }
-    if (key === "POST /test") return [200, { result: await this.push({ kind: "test" }, now) }];
+    if (key === "POST /test") return [200, { result: await this.push({ kind: "test", ...sampleOf(body) }, now) }];
     if (key === "POST /retry") {
       const { refused, why, ...st } = await this.get("status", {});
       await this.store.put("status", st);

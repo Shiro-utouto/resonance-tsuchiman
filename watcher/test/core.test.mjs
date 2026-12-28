@@ -115,6 +115,19 @@ test("Firebaseの鍵がなくても落ちない", async () => {
   const r = rig({ FIREBASE_SERVICE_ACCOUNT: undefined }); await r.token(); await r.set([W]); r.sell = 2450; assert.equal(await r.go(), "read");
   assert.equal((await r.core.api("POST", "/test"))[1].result, "failed");
 });
+test("試しの通知は見本の中身で届き、記録と見張りの印を変えない", async () => {
+  const r = rig(); await r.token(); await r.set([W]); r.sell = 2450; await r.go(); r.sell = 2000; await r.go();
+  const keys = ["watches", "log", "prices", "status"], before = structuredClone(keys.map((k) => r.m.get(k))), reads = r.reads;
+  const x = { i: "84700003", s: "83000006", sd: "sell", op: "ge", t: 2400, v: 2448 };
+  assert.deepEqual(await r.core.api("POST", "/test", x), [200, { result: "sent" }]);
+  assert.deepEqual(r.pushes.at(-1).data, { kind: "test", i: x.i, s: x.s, sd: "sell", op: "ge", t: "2400", v: "2448" });
+  // 0.4 までのアプリは中身を渡さない。おかしな中身も載せない
+  for (const b of [undefined, null, {}, [], { ...x, i: "<b>" }, { ...x, sd: "x" }, { ...x, v: "a" }, { ...x, t: -1 }]) {
+    assert.deepEqual(await r.core.api("POST", "/test", b), [200, { result: "sent" }]); assert.deepEqual(r.pushes.at(-1).data, { kind: "test" });
+  }
+  assert.deepEqual(keys.map((k) => r.m.get(k)), before); assert.equal(r.reads, reads);
+  r.sell = 2450; await r.go(); assert.equal(r.pushes.at(-1).data.kind, "hit");   // 本物の知らせは、このあとも届く
+});
 test("新しい版は、登録のある端末に1回だけ伝える", async () => {
   const v = { APP_CODE: "3", APP_SIZE: "10", APP_SHA256: "a".repeat(64) };
   assert.deepEqual(release(v), { code: 3, name: "0.3", size: 10, sha256: "a".repeat(64) });

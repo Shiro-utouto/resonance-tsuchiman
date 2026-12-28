@@ -47,7 +47,7 @@ http.createServer(async (q, r) => {
     if (down) return send(503, {});
     if (u.pathname === "/watches") S.watches = JSON.parse(text).watches.map((w) => ({ ...w, p: prices[w.sd]?.[w.s]?.[w.i] ?? null }));
     if (u.pathname === "/prices") return send(200, { prices, status: S.status });
-    if (u.pathname === "/test") return send(200, { result: "sent" });
+    if (u.pathname === "/test") { S.asked = text; return send(200, { result: "sent" }); }
     if (u.pathname === "/update") return send(200, { code: 0 });
     return send(200, S);
   }

@@ -50,14 +50,14 @@ final class Notify {
 
     static void show(Context c, Map<String, String> d) {
         String kind = String.valueOf(d.get("kind")), title, text;
-        boolean hit = kind.equals("hit");
-        if (hit) {
-            title = Names.item(c, d.get("i")) + "が " + num(d.get("v"));
+        boolean hit = kind.equals("hit"), test = kind.equals("test");
+        if (hit || test && d.get("i") != null) {   // 試しの通知も、画面の見本と同じ形にする。本物と取り違えないよう、頭に印をつける
+            title = (test ? "【試し】" : "") + Names.item(c, d.get("i")) + "が " + num(d.get("v"));
             text = Names.station(c, d.get("s")) + "で" + ("buy".equals(d.get("sd")) ? "買う" : "売る") + "値段／目標 " + num(d.get("t")) + " " + ("ge".equals(d.get("op")) ? "以上" : "以下") + "に到達";
         } else if (kind.equals("trouble")) {
             title = "相場を読めていない";
             text = "refused".equals(d.get("why")) ? "相場チェッカーに断られたので、見張りを止めた。アプリを開いて確かめてほしい。" : "1時間続けて値段を読めていない。自動でまた試す。";
-        } else if (kind.equals("test")) {
+        } else if (test) {
             title = "試しの通知";
             text = "見張り役からこの端末まで届いた。";
         } else if (kind.equals("update")) {
@@ -72,10 +72,10 @@ final class Notify {
         } else return;
 
         var s = Settings.read(c);
-        boolean app = kind.startsWith("update"), quiet = app || Settings.quietNow(c) && !kind.equals("test");   // 版の知らせは鳴らさない
+        boolean app = kind.startsWith("update"), quiet = app || Settings.quietNow(c) && !test;   // 版の知らせは鳴らさない
         String snd = s.optString("snd", "bell"), channel = "none0";
         for (String x : SOUNDS) if (x.equals(snd)) channel = snd + (s.optBoolean("vib", true) ? 1 : 0);
-        String tale = s.optBoolean("tale", true) && !kind.equals("trouble") ? "\n" + (app ? "語り手が、古い頁を綴じ直しました。" : TALES[(int) (System.currentTimeMillis() / 60000 % TALES.length)]) : "";
+        String tale = s.optBoolean("tale", true) && !kind.equals("trouble") ? "\n" + (app ? "語り手が、古い頁を綴じ直しました。" : TALES[test ? 0 : (int) (System.currentTimeMillis() / 60000 % TALES.length)]) : "";
         int id = hit ? ("w" + d.get("id")).hashCode() : app ? "update".hashCode() : kind.hashCode();
         PendingIntent open = PendingIntent.getActivity(c, id, new Intent(c, MainActivity.class).putExtra("tab", hit ? "log" : "list").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, quiet ? "quiet" : channel)
