@@ -7,7 +7,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
       - name: 見張り役の住所を調べる
@@ -21,6 +21,18 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           SERVER_URL: ${{ steps.watcher.outputs.url }}
         run: node tools/check_live.mjs
+      - name: 値段の記録が書けているか（動作のログを、読み取り1回分だけ見る）
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          cd watcher && npm ci --silent
+          timeout 330 npx wrangler tail kataribe-souba --format json > /tmp/tail.json 2> /tmp/tail.err || true
+          # 住所や通信の中身は出さず、記録の行と計算時間だけを出す
+          jq -rs '.[] | [.outcome, "計算 \(.cpuTime)ms", "全体 \(.wallTime)ms", ([.logs[]?.message[]? | tostring] | join(" ")), ([.exceptions[]?.name] | join(" "))] | join(" / ")' /tmp/tail.json || { echo "ログを読めない"; grep -iE "error|permission|auth" /tmp/tail.err | cut -c1-200 | head -5; }
+          grep -q "記録" /tmp/tail.json || { echo "::error::記録の行が見えない"; exit 1; }
       - name: APKの署名と対応するAndroid
         if: always()
         env:
