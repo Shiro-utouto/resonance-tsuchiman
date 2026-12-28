@@ -80,8 +80,8 @@ jobs:
           cp "$APK" "update/app-$NO.apk"
           npx wrangler deploy --var "APP_CODE:$NO" --var "APP_SIZE:$SIZE" --var "APP_SHA256:$(sha256sum "$APK" | cut -d' ' -f1)" 2>&1 | tee /tmp/deploy.log
           grep -qF "$URL" /tmp/deploy.log || { echo "::error::見張り役の住所が、アプリに入れたものと違う。"; exit 1; }
-          APP_KEY=$(node ../tools/derive.mjs app); echo "::add-mask::$APP_KEY"
-          APP_KEY="$APP_KEY" node -e 'process.stdout.write(JSON.stringify({APP_KEY:process.env.APP_KEY,FIREBASE_SERVICE_ACCOUNT:process.env.FIREBASE_SERVICE_ACCOUNT}))' | npx wrangler secret bulk
+          APP_KEY=$(node ../tools/derive.mjs app); ADMIN_KEY=$(node ../tools/derive.mjs admin); echo "::add-mask::$APP_KEY"; echo "::add-mask::$ADMIN_KEY"
+          APP_KEY="$APP_KEY" ADMIN_KEY="$ADMIN_KEY" node -e 'process.stdout.write(JSON.stringify({APP_KEY:process.env.APP_KEY,ADMIN_KEY:process.env.ADMIN_KEY,FIREBASE_SERVICE_ACCOUNT:process.env.FIREBASE_SERVICE_ACCOUNT}))' | npx wrangler secret bulk
 
       - name: Releasesに出す
         env:

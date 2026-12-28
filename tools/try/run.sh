@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-T=$RUNNER_TEMP/try; KEY=$(cat "$T/key"); ROOT=$PWD; SH=$ROOT/shots; mkdir -p "$SH"; BAD=0
+T=$RUNNER_TEMP/try; KEY=$(cat "$T/key"); ADMIN=$(openssl rand -hex 32); ROOT=$PWD; SH=$ROOT/shots; mkdir -p "$SH"; BAD=0
 export ANDROID_AVD_HOME=$HOME/.android/avd
 PKG=app.kataribe.souba; export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 ok() { echo "OK   $1"; }; ng() { echo "::error::NG $1"; BAD=1; adb exec-out screencap -p > "$SH/ng-$RANDOM.png"; }
@@ -18,7 +18,7 @@ serve() { # serve 版 → その版を配る見張り役を立て直す
   if [ -f "$T/pid" ]; then kill -- -"$(cat "$T/pid")" 2>/dev/null; sleep 3; fi
   rm -f update/*.apk; cp "$T/$1.apk" "update/app-$1.apk"
   local sum; sum=$(sha256sum "$T/$1.apk" | cut -d' ' -f1)
-  setsid npx wrangler dev --ip 0.0.0.0 --port 8787 --test-scheduled --var "APP_CODE:$1" --var "APP_SIZE:$(stat -c %s "$T/$1.apk")" --var "APP_SHA256:${2:-$sum}" > "$T/dev.log" 2>&1 & echo $! > "$T/pid"
+  setsid npx wrangler dev --ip 0.0.0.0 --port 8787 --test-scheduled --var "KEY_OPEN:${OPEN:-0}" --var "ADMIN_KEY:$ADMIN" --var "APP_CODE:$1" --var "APP_SIZE:$(stat -c %s "$T/$1.apk")" --var "APP_SHA256:${2:-$sum}" > "$T/dev.log" 2>&1 & echo $! > "$T/pid"
   for _ in $(seq 1 40); do curl -s -o /dev/null http://127.0.0.1:8787/ && break; sleep 1; done
 }
 serve 100
@@ -92,7 +92,26 @@ serve 102 "$(printf '0%.0s' $(seq 1 64))"; for _ in 1 2 3 4; do adb shell input 
 want "中身が違えば捨てる" ui wait 欠けていた 60
 want "ボタンは出ない" ui none 新しい版に入れ替える
 want "版は101のまま" test "$(ver)" = 101
+# 月の6つの状態と、休ませたとき
+code() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "authorization: Bearer $3" ${4:+--data "$4"} "http://127.0.0.1:8787$2"; }
+moon() { echo "{\"id\":$1,\"i\":\"84700003\",\"s\":\"$2\",\"sd\":\"sell\",\"op\":\"ge\",\"t\":$3,\"on\":$4}"; }
+api PUT /watches "{\"watches\":[$(moon 1 83000006 2400 1),$(moon 2 83000006 2500 1),$(moon 3 83000006 2700 1),$(moon 4 83000006 4000 1),$(moon 5 83000001 2400 1),$(moon 6 83000006 2600 0)]}" > /dev/null
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 8; shot moon-1
+want "もうすぐ、と出る" ui wait もうすぐ 15; want "値段なし、と出る" ui wait 値段なし 15
+adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-2; adb shell input swipe 500 1500 500 500 400; sleep 2; shot moon-3
+
+# 鍵の登録：開けるまでは配った鍵のまま。開けると自分の鍵に替わり、配った鍵では書き換えられない
+want "登録を開ける前は、配った鍵で動く" test "$(code GET /state "$KEY")" = 200
+OPEN=1; serve 101; adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 8
+want "登録のあと、配った鍵では見られない" test "$(code GET /state "$KEY")" = 403
+want "配った鍵では書き換えられない" test "$(code PUT /watches "$KEY" '{"watches":[]}')$(code PUT /token "$KEY" '{}')" = 403403
+want "更新の確認はできる" test "$(code GET /update "$KEY")" = 200
+want "アプリは自分の鍵で動く" ui wait もうすぐ 20
+ui tap お知らせ; sleep 2; ui tap 通知を試しに送る; want "自分の鍵で、試しの通知が届く" note "【試し】" 
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 6; want "開き直しても動く" ui wait もうすぐ 20
+want "登録をやり直せる" test "$(code POST /key/reset "$ADMIN")" = 200
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 8
+want "やり直したあと、自動で登録し直す" test "$(code GET /state "$KEY")" = 403; want "画面も動く" ui wait もうすぐ 20; shot key-after
 adb logcat -d | grep -E "FATAL EXCEPTION|chromium.*Error" | head -20 || true
-echo "最後の送信: $(api POST /test)"
 kill -- -"$(cat "$T/pid")" 2>/dev/null; rm -f .dev.vars; adb emu kill > /dev/null 2>&1; kill $TRADE; sleep 3; pkill -f qemu-system
 exit $BAD

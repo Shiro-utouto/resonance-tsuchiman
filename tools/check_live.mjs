@@ -1,7 +1,7 @@
 // 置いた見張り役が動くかを確かめる。鍵や端末の合言葉は表示しない。
 import { createHash, createSign } from "node:crypto";
 import { execFileSync } from "node:child_process";
-const url = process.env.SERVER_URL, key = execFileSync("node", ["tools/derive.mjs", "app"], { encoding: "utf8" });
+const url = process.env.SERVER_URL, [app, key] = ["app", "admin"].map((x) => execFileSync("node", ["tools/derive.mjs", x], { encoding: "utf8" }));
 const call = async (path, k) => { const r = await fetch(url + path, { headers: k ? { authorization: `Bearer ${k}` } : {} }); return [r.status, await r.json().catch(() => null)]; };
 console.log("鍵なし:", (await call("/state"))[0], "（401なら正しい）");
 const [s1, st] = await call("/state", key);
@@ -13,9 +13,9 @@ const at0 = p?.status?.read, c = {};
 for (const side of Object.values(p?.prices ?? {})) for (const st of Object.values(side)) for (const [, ti] of Object.values(st)) c[ti] = (c[ti] ?? 0) + 1;
 console.log("値の古さ（読んだ時点で何分前:件数）", Object.keys(c).sort((a, b) => b - a).slice(0, 12).map((t) => `${Math.round((at0 - t) / 60)}:${c[t]}`).join(" "));
 // 自動更新：鍵なしでは落とせず、鍵があれば名乗った通りの中身が届くか
-const [, up] = await call("/update", key);
+const [, up] = await call("/update", app);
 const shut = await Promise.all(["/update", "/update/apk", `/app-${up?.code}.apk`].map(async (x) => (await fetch(url + x)).status));
-const file = await fetch(url + "/update/apk", { headers: { authorization: `Bearer ${key}` } }), bytes = Buffer.from(await file.arrayBuffer());
+const file = await fetch(url + "/update/apk", { headers: { authorization: `Bearer ${app}` } }), bytes = Buffer.from(await file.arrayBuffer());
 const same = file.status === 200 && bytes.length === up?.size && createHash("sha256").update(bytes).digest("hex") === up.sha256;
 console.log("更新: 版", up?.name, "大きさ", bytes.length, "中身の一致", same, "鍵なし", shut.join(","), "指紋", up?.sha256);
 // Firebaseの鍵で送信の権限があるか。validate_only と存在しない宛先なので、どこにも届かない

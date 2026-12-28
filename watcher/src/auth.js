@@ -1,5 +1,5 @@
 // だれが何をしてよいか。
-//   phone スマホが自分で作って登録した鍵 / app 配布したAPKに入っている鍵 / pc PC版の鍵 / admin 登録のやり直し専用
+//   phone スマホが自分で作って登録した鍵 / app 配布したAPKに入っている鍵 / pc PC版の鍵 / admin 登録のやり直しと、置いたあとの確かめ専用
 // app の鍵は、phone が登録されたあとは更新の確認にしか使えない。
 
 const enc = new TextEncoder();
@@ -13,7 +13,7 @@ const MAY = {
   app: [...PHONE, "PUT /key"],
   old: UPDATE,
   pc: ["GET /pc", "GET /prices", "GET /history", "PUT /watch", "POST /watch/delete"],
-  admin: ["POST /key/reset"],
+  admin: ["POST /key/reset", "GET /state", "GET /prices"],
 };
 export const may = (role, method, path) => Boolean(MAY[role]?.includes(`${method} ${path}`));
 
