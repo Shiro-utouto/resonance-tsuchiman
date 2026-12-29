@@ -12,7 +12,6 @@
 - パーセント：相場チェッカーの画面と同じ数字で、`quota` の100倍を丸めたもの。登録した時からの変化率ではない。分からない商品では出さず、パーセントの目標でも知らせない
 - 値段：相場チェッカー https://resonance.drakontia.com の `/api/trade`。読むのは5分に1回まで。断られたら止まり、アプリで押し直すまで読まない
 - 商品名と駅名の表（`names.json`）：https://github.com/drakontia/ResonanceRateChecker の `lib/tradeDb.ts` など（GPL-3.0、2026-12-28に取得）
-- 人に配るときは、先に作者へデータの利用を聞き、GPL-3.0の条件も確かめる
 
 ## 決めごと
 
