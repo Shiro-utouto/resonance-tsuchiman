@@ -7,7 +7,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Feed } from "./src/feed.js";
 import { Updater } from "./src/update.js";
-import { cleanCode, cleanGo, cleanLink, cleanSet, cleanUrl, cleanWatch, DEFAULTS, letters, loud, pickLetter, spot } from "./src/shell.js";
+import { cleanAsk, cleanCode, cleanGo, cleanLink, cleanSet, cleanUrl, cleanWatch, DEFAULTS, letters, loud, pickLetter, spot } from "./src/shell.js";
 const at = (p) => fileURLToPath(new URL(p, import.meta.url)), DIST = at("dist/"), DEV = !app.isPackaged, W = 340, H = 136;
 const TYPE = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".woff2": "font/woff2", ".webp": "image/webp", ".svg": "image/svg+xml" };
 if (DEV && process.env.RESO_DATA) app.setPath("userData", process.env.RESO_DATA);       // 試験の時だけ、別の置き場を使う
@@ -156,6 +156,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0); else {
   });
   // つながっているPC。中身か、{error: 状態} を返す
   const talk = async (m, p, b) => { if (!link) return { error: 0 }; try { const [st, d] = await caller(link)(m, p, b); return st === 200 ? d : { error: st }; } catch { return { error: 0 }; } };
+  ask("history", (x) => { const q = cleanAsk(x); return q ? talk("GET", "/history?" + q) : { error: 400 }; });      // 値段の記録。相場チェッカーではなく、見張り役がためたもの
   ask("newCode", () => talk("POST", "/pcs/new", {})); ask("pcs", () => talk("GET", "/pcs")); ask("dropPc", (id) => talk("POST", "/pcs/drop", { id: String(id) }));
 
   app.on("second-instance", (e, argv) => { if (!argv.includes("--boot")) openMain("watch"); });

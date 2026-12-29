@@ -13,7 +13,7 @@ const wide = (t, f) => { ruler.font = f; return ruler.measureText(t).width; };
 export function makeMap(host, names, onPick) {
   host.innerHTML = `<div class="world" style="width:${W}px;height:${H}px"><img src="art/map-ground.webp" alt=""><img src="art/map-mid.webp" alt=""><svg viewBox="${X0} ${Y0} ${W} ${H}"><g fill="none">${RAIL.map((d) => `<path d="${d}" stroke="#080505" stroke-width="20"/>`).join("")}${RAIL.map((d) => `<path d="${d}" stroke="#6d4a30" stroke-width="15" stroke-dasharray="4 11"/><path d="${d}" stroke="#d3a566" stroke-width="8"/><path d="${d}" stroke="#1d1210" stroke-width="4.500"/>`).join("")}</g></svg><img class="mist" src="art/map-fog.webp" alt=""><svg class="sts" viewBox="${X0} ${Y0} ${W} ${H}"></svg></div><div class="air"></div><div class="tags"></div>`;
   const world = host.querySelector(".world"), sts = host.querySelector(".sts"), tags = host.querySelector(".tags"), mist = host.querySelector(".mist"), tree = new RBush();
-  let t = zoomIdentity, data = { list: [], off: [], sel: null }, moved = false, fx = null;
+  let t = zoomIdentity, data = { list: [], off: [], sel: null }, moved = false, fx = null, low = 0;      // low は、下に出ている札が隠す高さ
   const fit = () => Math.min(host.clientWidth / 3260, host.clientHeight / 1840);
   const scr = (s) => [t.applyX(GEO[s][0] - X0), t.applyY(GEO[s][1] - Y0)];
   const z = zoom().scaleExtent([0.2, 1.4]).on("zoom", (e) => { t = e.transform; moved ||= Boolean(e.sourceEvent); host.classList.toggle("grab", e.sourceEvent?.type === "mousemove"); place(); }).on("end", () => host.classList.remove("grab"));
@@ -29,7 +29,9 @@ export function makeMap(host, names, onPick) {
     const a = t, t0 = performance.now(); const go = (now) => { const p = Math.min(1, (now - t0) / 420), e = 1 - (1 - p) ** 3; sel.call(z.transform, zoomIdentity.translate(a.x + (to.x - a.x) * e, a.y + (to.y - a.y) * e).scale(a.k + (to.k - a.k) * e)); if (p < 1) anim = requestAnimationFrame(go); }; anim = requestAnimationFrame(go);
   }
   const by = (f) => { const c = [host.clientWidth / 2, host.clientHeight / 2], k = Math.max(z.scaleExtent()[0], Math.min(1.4, t.k * f)), p = t.invert(c); moved = true; glide(zoomIdentity.translate(c[0] - p[0] * k, c[1] - p[1] * k).scale(k), true); };
-  function look(s) { if (!GEO[s]) return; const [x, y] = scr(s), m = 90; if (x > m && y > m && x < host.clientWidth - m && y < host.clientHeight - m) return; glide(zoomIdentity.translate(host.clientWidth / 2 - (GEO[s][0] - X0) * t.k, host.clientHeight / 2 - (GEO[s][1] - Y0) * t.k).scale(t.k), true); }
+  function look(s) { if (!GEO[s]) return; const [x, y] = scr(s), m = 90, h = host.clientHeight - low; if (x > m && y > m && x < host.clientWidth - m && y < h - (low ? 24 : m)) return; moved = true; glide(zoomIdentity.translate(host.clientWidth / 2 - (GEO[s][0] - X0) * t.k, h / 2 + (low ? 30 : 0) - (GEO[s][1] - Y0) * t.k).scale(t.k), true); }
+  // 下の札に隠れる駅も、その上まで動かせるようにする
+  function lift(px) { if (low === px) return; low = px; z.translateExtent([[-300, -250], [W + 300, H + 250 + (px ? 2200 : 0)]]); }
 
   function draw() {                                           // 建物と灯り
     const go = data.list.filter((o) => !data.off.includes(o.s)), top = go[0]?.s, a = go[0]?.v, b = go.at(-1)?.v, m = Object.fromEntries(go.map((o, k) => [o.s, { L: a === b ? 1 : (o.v - b) / (a - b), k }]));
@@ -66,5 +68,5 @@ export function makeMap(host, names, onPick) {
   tags.addEventListener("click", (e) => { const s = e.target.closest("[data-s]")?.dataset.s; if (s) onPick(s); });
   new ResizeObserver(() => { if (host.clientWidth) moved ? place() : home(); }).observe(host);
   atmos(host.querySelector(".air"), { fog: 0.16, sparks: 14, from: () => { if (!data.top) return []; const [x, y] = scr(data.top); return [{ x, y: y - 50 * t.k, w: 120 * t.k, r: 260 * t.k, a: 0.7 }]; } }).then((f) => { fx = f; fx.show(host.offsetParent !== null); });
-  return { set(d) { const top = data.top; data = { ...data, ...d }; draw(); place(); if (data.top !== top && data.top && moved) look(data.top); }, home: () => home(true), by, look, show: (v) => fx?.show(v), boxes: () => [...tags.querySelectorAll("button")].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent, r.left, r.top, r.right, r.bottom]; }) };
+  return { set(d) { const top = data.top; data = { ...data, ...d }; draw(); place(); if (data.top !== top && data.top && moved) look(data.top); }, home: () => { home(true); if (low) { const px = low; low = 0; lift(px); } }, by, look, lift, show: (v) => fx?.show(v), boxes: () => [...tags.querySelectorAll("button")].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent, r.left, r.top, r.right, r.bottom]; }) };
 }

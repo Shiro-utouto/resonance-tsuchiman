@@ -30,6 +30,11 @@ export const cleanCode = (x) => { const c = String(x ?? "").normalize("NFKC").re
 export const loud = (events, mute) => events.filter((e) => !mute.includes(e.id));
 // 画面から来た見張りの、通してよい形だけ
 export const cleanWatch = (w) => ({ id: Number(w?.id), i: String(w?.i), s: String(w?.s), sd: w?.sd === "buy" ? "buy" : "sell", op: w?.op === "le" ? "le" : "ge", t: Number(w?.t), on: w?.on ? 1 : 0, ...(w?.u === "pct" ? { u: "pct" } : {}) });
+// 値段の記録の頼み方。1つの商品名、駅、向きの、31日まで。形が違えば null
+export function cleanAsk(x) {
+  if (typeof x?.name !== "string" || !x.name || x.name.length > 80 || !/^[0-9]{1,10}$/.test(x?.s ?? "")) return null;
+  return String(new URLSearchParams({ name: x.name, s: x.s, sd: x.sd === "buy" ? "buy" : "sell", days: Math.min(31, Math.max(1, Math.floor(Number(x.days)) || 1)) }));
+}
 const n = (x) => x.toLocaleString("ja-JP");
 // 届いた知らせを、通知の文にする。たくさんある時は1つにまとめる
 export function letters(events, names, away = false) {

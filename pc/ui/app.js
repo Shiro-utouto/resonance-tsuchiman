@@ -1,6 +1,8 @@
 import { OUTSIDE, best, fold, goods, notices, offers, phase, pickup, sortWatches, valueOf } from "../src/logic.js";
 import { $, esc, hm, left, moon, n, num, pct, put, word } from "./common.js";
 import { icon } from "./icons.js";
+import { points } from "../src/chart.js";
+import { chart, spark } from "./graph.js";
 import { atmos } from "./atmos.js";
 import { makeMap } from "./map.js";
 import { connect, DEFAULTS } from "./bridge.js";
@@ -21,6 +23,30 @@ function bar() {
   const r = S.status.read, bad = WHY[S.link] || (S.status.refused ? "相場チェッカーに断られ、読むのを止めている。再開はスマホから" : S.status.fails >= 3 ? "相場チェッカーを読めていない" : "");
   put($("bar"), `<div class="brand">レゾナンス<b>通知マン</b></div><nav>${TABS.map(([k, t]) => `<button data-tab="${k}" data-k="t-${k}"${tab === k ? ' aria-current="page"' : ""}>${icon(k)}${t}</button>`).join("")}</nav><p class="${bad ? "bad" : ""}">${U.s === "ready" ? `<button data-tab="set">新しい版 ${U.v} がある</button>` : ""}${bad ? `<b>${bad}</b>` : ""}<span>${r ? `${hm(r)} の値段` : S.link === "ok" ? "値段はまだない" : S.link === "wait" ? "値段を待っている" : ""}</span></p>`);
 }
+/* 値段の記録。見張り役がためた分を、見ている物だけ、1つずつ聞く。小さい線は1時間、大きいグラフは10分、同じものを使い回す */
+const HC = new Map(), HQ = []; let hbusy = 0, hdraw = 0, G = null, R = "d", GU = null;      // G は見張りから開いたグラフ、GU は人が選んだ単位
+function past(x, days, keepFor) {
+  const k = [x.name, x.s, x.sd, days].join("|"), e = HC.get(k) ?? { at: 0 }; HC.delete(k); HC.set(k, e); if (HC.size > 200) HC.delete(HC.keys().next().value);
+  if (S.link === "ok" && !e.wait && now() - e.at > (e.bad ? 60 : keepFor)) { e.wait = 1; (days > 2 ? HQ.unshift.bind(HQ) : HQ.push.bind(HQ))([e, { name: x.name, s: x.s, sd: x.sd, days }]); pull(); }
+  return e;
+}
+async function pull() {
+  if (hbusy || !HQ.length) return; hbusy = 1; const [e, q] = HQ.shift(); let r; try { r = await B.history(q); } catch { r = null; }
+  Object.assign(e, { at: now(), wait: 0, bad: !r?.days }); if (r?.days) e.data = r; hbusy = 0; clearTimeout(hdraw); hdraw = setTimeout(draw, HQ.length ? 200 : 20); pull();
+}
+const till = () => S.status.read || S.now || now();
+// x: {name, i, s, sd}。その駅の見張りがあれば、目標の線を引く
+function graph(x, cur, unit) {
+  const ws = S.watches.filter((w) => w.i === x.i && w.s === x.s && w.sd === x.sd), u = GU ?? unit ?? (ws.length && ws.every((w) => w.u === "pct") ? "pct" : ""), e = past(x, 31, 600);
+  return chart({ key: [x.i, x.s, x.sd].join("|"), pts: points(e.data, { ...x, u }, cur, till()), end: till(), range: R, u, goals: ws.filter((w) => (w.u || "") === u), wait: !e.data && !e.bad, bad: e.bad });
+}
+const curOf = (w) => (w.p ? { v: w.p[0], ti: w.p[1], q: w.p[2] } : null);
+const mini = (w) => { const x = { name: item(w.i), i: w.i, s: w.s, sd: w.sd, u: w.u }; return spark(points(past(x, 2, 3600).data, x, curOf(w), till()), till(), w.t, w.u); };
+function graphBox() {
+  const w = G && S.watches.find((x) => x.id === G); if (!w) { G = null; $("graph").className = ""; return put($("graph"), ""); }
+  $("graph").className = "on"; const nm = item(w.i);
+  put($("graph"), `<div class="dim" data-act="ungraph"></div><div class="graph" role="dialog" aria-modal="true" aria-label="${esc(nm)}の値動き"><button class="x" data-act="ungraph" data-k="gx" aria-label="閉じる">×</button><div class="gh"><h2>${esc(nm)}</h2><p><i class="tagb">${w.sd === "buy" ? "買う" : "売る"}</i>${esc(sta(w.s))}<span>${num(w, w.t)} ${word(w.op)}で知らせる${w.on ? "" : "（休み中）"}</span></p></div>${graph({ name: nm, i: w.i, s: w.s, sd: w.sd }, curOf(w), w.u || "")}<div class="gf"><button class="line" data-act="gmap" data-k="gmap">地図で見る</button><button class="line" data-act="ungraph" data-k="gend">閉じる</button></div></div>`);
+}
 /* 見張り */
 function watch() {
   const ws = sortWatches(S.watches), on = ws.filter((w) => w.on), phs = on.map((w) => phase(w, valueOf(w, w.p))), got = Boolean(S.now), mood = !ws.length ? (got ? "none" : "wait") : phs.includes("hit") ? "hit" : phs.includes("soon") ? "near" : "wait";
@@ -28,7 +54,7 @@ function watch() {
   put($("say"), `<h1>相場の見張り</h1><p>${on.length ? `${on.length}件を見張り中` : ws.length ? "みな休み中" : got ? "見張りはまだない" : S.link === "wait" ? "見張り役に聞いている" : "見張り役の返事がない"}${phs.filter((p) => p === "hit").length ? `、${phs.filter((p) => p === "hit").length}件が届いた` : ""}</p><div class="tell"><small>語り手</small>${SAY[mood][sayN % SAY[mood].length]}</div>`);
   const ps = picks();
   put($("pick"), `<h2>いま高い<small>PICKUP</small></h2>${ps.length ? ps.map((p) => `<button class="card" data-act="see" data-name="${esc(p.name)}" data-k="p-${esc(p.name)}"><span><b>${esc(p.name)}</b><em>${esc(sta(p.s))}</em></span><span class="v">${n(p.v)}${pct(p.q, p.rise)}</span></button>`).join("") : `<p class="quiet">${S.prices ? "今日は静か。120%を超える品はない" : "値段を待っている"}</p>`}`);
-  put($("list"), `<div class="head"><h2>見張りの一覧</h2><span>${got ? ws.length + " / 50" : ""}</span><button class="main" data-act="add" data-k="add">${icon("add")}見張りを足す</button></div><div class="rows" data-roll="ws">${ws.map((w) => { const l = left(w), id = w.id; return `<div class="row${w.on ? "" : " rest"}${w.on && l.ph === "hit" ? " lit" : ""}">${moon(l.ph, w.on, cloud[id] || "")}<div class="nm"><button data-act="see" data-name="${esc(nameKey(w))}" data-k="n-${id}">${esc(item(w.i))}</button><span><i class="tagb">${w.sd === "buy" ? "買う" : "売る"}</i>${esc(sta(w.s))}</span></div><div class="aim">${num(w, w.t)} ${word(w.op)}で知らせる${w.on ? "" : "<small>全部の機器で止めている</small>"}${set.mute.includes(id) ? `<small class="hu">${icon("hush")}このPCでは知らせない</small>` : ""}</div><div class="lf">${l.ph === "soon" && w.on ? "<em>もうすぐ</em>" : ""}<b>${l.text}</b></div><div class="v">${w.p ? n(w.p[0]) + pct(w.p[2], w.p[3]) : "不明"}<small>${w.p ? hm(w.p[1]) + " の値" : ""}</small></div><div class="do"><button data-act="mute" data-id="${id}" data-k="m-${id}" title="${set.mute.includes(id) ? "このPCでも知らせる" : "このPCでは知らせない（スマホとほかのPCには届く）"}" aria-label="${esc(item(w.i))}を、${set.mute.includes(id) ? "このPCでも知らせる" : "このPCでは知らせない"}">${icon(set.mute.includes(id) ? "loud" : "hush")}</button><button data-act="rest" data-id="${id}" data-k="r-${id}" title="${w.on ? "全部の機器で休ませる" : "全部の機器で再開する"}" aria-label="${esc(item(w.i))}を、全部の機器で${w.on ? "休ませる" : "再開する"}">${icon(w.on ? "rest" : "watch")}</button><button data-act="edit" data-id="${id}" data-k="e-${id}" title="直す" aria-label="${esc(item(w.i))}の見張りを直す">${icon("edit")}</button><button data-act="drop" data-id="${id}" data-k="d-${id}" title="消す" aria-label="${esc(item(w.i))}の見張りを消す">${icon("drop")}</button></div></div>`; }).join("") || `<div class="empty">${got ? "まだ見張りがない。「見張りを足す」で、待つ値段を決める。" : S.link === "wait" ? "見張り役に聞いている" : "つながると、ここに見張りの一覧が出る。"}</div>`}</div>`);
+  put($("list"), `<div class="head"><h2>見張りの一覧</h2><span>${got ? ws.length + " / 50" : ""}</span><button class="main" data-act="add" data-k="add">${icon("add")}見張りを足す</button></div><div class="rows" data-roll="ws">${ws.map((w) => { const l = left(w), id = w.id; return `<div class="row${w.on ? "" : " rest"}${w.on && l.ph === "hit" ? " lit" : ""}">${moon(l.ph, w.on, cloud[id] || "")}<div class="nm"><button data-act="see" data-name="${esc(nameKey(w))}" data-k="n-${id}">${esc(item(w.i))}</button><span><i class="tagb">${w.sd === "buy" ? "買う" : "売る"}</i>${esc(sta(w.s))}</span></div><div class="aim">${num(w, w.t)} ${word(w.op)}で知らせる${w.on ? "" : "<small>全部の機器で止めている</small>"}${set.mute.includes(id) ? `<small class="hu">${icon("hush")}このPCでは知らせない</small>` : ""}</div><div class="lf">${l.ph === "soon" && w.on ? "<em>もうすぐ</em>" : ""}<b>${l.text}</b></div><div class="v">${w.p ? n(w.p[0]) + pct(w.p[2], w.p[3]) : "不明"}<small>${w.p ? hm(w.p[1]) + " の値" : ""}</small></div><button class="sp" data-act="graph" data-id="${id}" data-k="g-${id}" title="値動きを見る" aria-label="${esc(item(w.i))}の値動きを見る">${mini(w)}</button><div class="do"><button data-act="mute" data-id="${id}" data-k="m-${id}" title="${set.mute.includes(id) ? "このPCでも知らせる" : "このPCでは知らせない（スマホとほかのPCには届く）"}" aria-label="${esc(item(w.i))}を、${set.mute.includes(id) ? "このPCでも知らせる" : "このPCでは知らせない"}">${icon(set.mute.includes(id) ? "loud" : "hush")}</button><button data-act="rest" data-id="${id}" data-k="r-${id}" title="${w.on ? "全部の機器で休ませる" : "全部の機器で再開する"}" aria-label="${esc(item(w.i))}を、全部の機器で${w.on ? "休ませる" : "再開する"}">${icon(w.on ? "rest" : "watch")}</button><button data-act="edit" data-id="${id}" data-k="e-${id}" title="直す" aria-label="${esc(item(w.i))}の見張りを直す">${icon("edit")}</button><button data-act="drop" data-id="${id}" data-k="d-${id}" title="消す" aria-label="${esc(item(w.i))}の見張りを消す">${icon("drop")}</button></div></div>`; }).join("") || `<div class="empty">${got ? "まだ見張りがない。「見張りを足す」で、待つ値段を決める。" : S.link === "wait" ? "見張り役に聞いている" : "つながると、ここに見張りの一覧が出る。"}</div>`}</div>`);
 }
 /* 地図 */
 const sideData = () => { const list = offers(S.prices, IT, good(), sd, now()); return { list, ...best(list, set.off) }; };
@@ -46,10 +72,11 @@ ${open ? `<div class="fl" id="fl" role="listbox" data-roll="fl">${hi.map((o, k) 
     : `<div class="gd"><h2>${esc(g)}</h2><p>${top ? `${sd === "sell" ? "売る" : "買う"}なら <b>${esc(sta(top.s))}</b>${gap !== null ? `、2位と ${n(gap)} 差` : ""}` : list.length ? "行ける駅に値段がない" : S.prices ? "この品の値段は、どの駅にもない" : "値段を待っている"}</p>${sd === "buy" ? '<p class="warn">買う値段は、まだゲームの画面と見比べていない。</p>' : ""}</div>
 <div class="rk" data-roll="rk"><div class="ax"><span>安い</span><span>基準 100%</span><span>高い</span></div>${list.map((o, k) => { const off = set.off.includes(o.s), d = (o.q ?? 100) - 100, w = Math.abs(d) / span * 50; return `<button data-act="st" data-s="${o.s}" data-k="s-${o.s}" class="${o.s === top?.s ? "one" : ""}${off ? " off" : ""}${st === o.s ? " cur" : ""}"><i>${off ? "－" : list.slice(0, k + 1).filter((x) => !set.off.includes(x.s)).length}</i><span>${esc(sta(o.s))}${o.s === OUTSIDE ? "<small>地図の外</small>" : off ? "<small>行けない</small>" : ""}</span><b>${n(o.v)}</b><em><u class="${d < 0 ? "dn" : "up"}" style="width:${w.toFixed(1)}%"></u></em>${pct(o.q, o.rise)}</button>`; }).join("")}</div>`}`);
   if (open) $("fl")?.querySelector(".cur")?.scrollIntoView({ block: "nearest" });
-  map ??= makeMap($("map"), STS, (s) => { st = st === s ? null : s; draw(); });
+  map ??= makeMap($("map"), STS, (s) => { st = st === s ? null : s; GU = null; draw(); if (st) map.look(st); });
   map.set({ list, off: set.off, sel: st });
-  const o = list.find((x) => x.s === st), off = set.off.includes(st);
-  put($("mapui"), `<div class="z"><button data-act="zin" aria-label="寄る">＋</button><button data-act="zout" aria-label="引く">−</button><button data-act="zfit">全体</button></div>${st ? `<div class="spot"><div><h3>${esc(sta(st))}</h3><p>${o ? `${esc(g)} <b>${n(o.v)}</b> ${pct(o.q, o.rise)}<small>${hm(o.ti)} の値${top && o.s !== top.s && !off ? `、1位と ${n(Math.abs(top.v - o.v))} 差` : ""}</small>` : `${esc(g)}の値段はない`}</p></div>${o ? `<button class="main" data-act="addhere" data-i="${o.i}" data-s="${st}">ここを見張る</button>` : ""}<button class="line" data-act="off" data-s="${st}">${off ? "行ける駅に戻す" : "行けない駅にする"}</button><button class="x" data-act="unst" aria-label="閉じる">×</button></div>` : ""}`);
+  const o = list.find((x) => x.s === st), off = set.off.includes(st), gi = o?.i ?? S.watches.find((w) => w.s === st && w.sd === sd && item(w.i) === g)?.i;
+  put($("mapui"), `<div class="z"><button data-act="zin" aria-label="寄る">＋</button><button data-act="zout" aria-label="引く">−</button><button data-act="zfit">全体</button></div>${st ? `<div class="spot"><div class="sh"><div><h3>${esc(sta(st))}</h3><p>${o ? `${esc(g)} <b>${n(o.v)}</b> ${pct(o.q, o.rise)}${top && o.s !== top.s && !off ? `<small>1位と ${n(Math.abs(top.v - o.v))} 差</small>` : ""}` : `${esc(g)}の値段はない`}</p></div>${o ? `<button class="main" data-act="addhere" data-i="${o.i}" data-s="${st}">ここを見張る</button>` : ""}<button class="line" data-act="off" data-s="${st}">${off ? "行ける駅に戻す" : "行けない駅にする"}</button></div>${gi ? graph({ name: g, i: gi, s: st, sd }, o) : ""}<button class="x" data-act="unst" aria-label="閉じる">×</button></div>` : ""}`);
+  map.lift(st ? $("mapui").querySelector(".spot").offsetHeight + 18 : 0);
 }
 /* お知らせ */
 function logPage() {
@@ -102,15 +129,18 @@ const bare = ({ p, hit, ev, ...w }) => w;
 
 function draw() {
   if (S.link === "setup" && B) setup(B, null, draw);
+  if (tab !== "watch") G = null;
   bar(); for (const [k] of TABS) $("p-" + k).hidden = tab !== k;
-  ({ watch, map: mapPage, log: logPage, set: setPage })[tab](); form(); fx?.show(tab === "watch"); map?.show(tab === "map");
+  ({ watch, map: mapPage, log: logPage, set: setPage })[tab](); graphBox(); form(); fx?.show(tab === "watch"); map?.show(tab === "map");
 }
-function go(k, more) { tab = k; if (k !== "map") F = null; P.sure = ""; draw(); if (k === "set") loadPcs(); if (more) more(); }
+function go(k, more) { tab = k; G = null; if (k !== "map") F = null; P.sure = ""; draw(); if (k === "set") loadPcs(); if (more) more(); }
 const ACT = {
   lic: () => B.licenses(), find: () => B.findUpdate(), install: () => B.install(),
   relink: () => setup(B, set, draw), poll: async () => toast((await B.poll()) ? "見張り役を見てきた" : "見張り役につながらない"),
-  see: (d) => { keep({ good: d.name }); sd = d.sd || "sell"; st = null; find = ""; go("map"); }, good: (d) => { find = ""; F = null; st = null; keep({ good: d.name }); draw(); },
-  sd: (d) => { sd = d.v; st = null; draw(); }, st: (d) => { st = st === d.s ? null : d.s; draw(); if (st) map.look(st); }, unst: () => { st = null; draw(); }, zin: () => map.by(1.5), zout: () => map.by(1 / 1.5), zfit: () => map.home(),
+  see: (d) => { GU = null; keep({ good: d.name }); sd = d.sd || "sell"; st = null; find = ""; go("map"); }, good: (d) => { find = ""; F = null; st = null; keep({ good: d.name }); draw(); },
+  graph: (d) => { G = +d.id; GU = null; draw(); $("graph").querySelector('[aria-pressed="true"]')?.focus(); }, ungraph: () => { const id = G; G = null; GU = null; draw(); document.querySelector(`[data-k="g-${id}"]`)?.focus(); },
+  gr: (d) => { R = d.v; draw(); }, gu: (d) => { GU = d.v; draw(); }, gmap: () => { const w = S.watches.find((x) => x.id === G); if (!w) return; ACT.see({ name: item(w.i), sd: w.sd }); st = w.s; draw(); map.look(st); },
+  sd: (d) => { sd = d.v; st = null; draw(); }, st: (d) => { st = st === d.s ? null : d.s; GU = null; draw(); if (st) map.look(st); }, unst: () => { st = null; draw(); }, zin: () => map.by(1.5), zout: () => map.by(1 / 1.5), zfit: () => map.home(),
   off: (d) => { keep({ off: set.off.includes(d.s) ? set.off.filter((x) => x !== d.s) : [...set.off, d.s] }); draw(); },
   newPc: async () => { if (!P.list) await loadPcs(); const r = await B.newCode(); if (r.error !== undefined) { P.code = ""; P.err = FAIL(r.error); } else Object.assign(P, { code: r.code, until: r.until, end: Date.now() / 1000 + r.until - r.now, err: "" }); draw(); },
   askPc: (d) => { P.sure = d.id; draw(); }, keepPc: () => { P.sure = ""; draw(); }, dropPc: async (d) => { const p = P.list.find((x) => x.id === d.id), r = await B.dropPc(d.id); P.sure = ""; takePcs(r); if (r.error === undefined && p) toast(`「${nameOf(p)}」を外した`); draw(); },
@@ -131,8 +161,8 @@ document.addEventListener("change", (e) => { const k = e.target.dataset?.set; if
 document.addEventListener("keydown", (e) => {
   if (e.isComposing || !$("setup").hidden) return;
   if (e.key === "f" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (W) return $("fq")?.focus(); go("map"); $("find").focus(); $("find").select(); return; }
-  if (e.key === "Escape") { if (W) return closeForm(); if (F === "find") { F = null; find = ""; document.activeElement.blur(); return draw(); } if (st) { st = null; return draw(); } }
-  if (W && e.key === "Tab") { const f = [...$("form").querySelectorAll(".panel button:not([disabled]),.panel input")], i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); } return; }
+  if (e.key === "Escape") { if (W) return closeForm(); if (G) return ACT.ungraph(); if (F === "find") { F = null; find = ""; document.activeElement.blur(); return draw(); } if (st) { st = null; return draw(); } }
+  if ((W || G) && e.key === "Tab") { const f = [...(W ? $("form").querySelectorAll(".panel button:not([disabled]),.panel input") : $("graph").querySelectorAll(".graph button,.graph .plot[tabindex]"))], i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); } return; }
   if (W && e.key === "Enter" && e.target.id === "ft") { e.preventDefault(); return $("form").querySelector("[data-act=save]:not([disabled])")?.click(); }
   if (W && e.key === "Enter" && e.target.id === "fq") { e.preventDefault(); return $("form").querySelector("[data-act=fgood]")?.click(); }
   if (tab === "map" && !W) {
