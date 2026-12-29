@@ -1,8 +1,8 @@
-# 入れるファイルの作り方。鍵も見張り役の住所も入れない
+# 入れるファイルの作り方。鍵は入れない。見張り役の住所（home.json）は、公開のAPKにも入っているので入れてよい
 appId: app.kataribe.souba.pc
 productName: レゾナンス通知マン
 directories: { output: out }
-files: [main.js, preload.cjs, icon.ico, icon.png, package.json, "src/**", "dist/**"]
+files: [main.js, preload.cjs, icon.ico, icon.png, package.json, home.json, "src/**", "dist/**"]
 extraResources: [{ from: dist/licenses.txt, to: licenses.txt }]
 electronLanguages: [ja, en-US]
 npmRebuild: false

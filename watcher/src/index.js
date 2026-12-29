@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { Core, release } from "./core.js";
 import { History } from "./history.js";
-import { may, roleOf } from "./auth.js";
+import { may, whoIs } from "./auth.js";
+import { pairForm } from "./pair.js";
 import names from "../../android/app/src/main/assets/names.json";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -21,8 +22,8 @@ export class WatcherObject extends DurableObject {
     return run;
   }
   tick() { return this.queue(async () => { const r = await this.core.tick(); await this.core.announce(); return r; }); }
-  api(method, path, body, query) { return this.queue(() => this.core.api(method, path, body, query)); }
-  phoneKey() { return this.core.get("phoneKey", ""); }
+  api(method, path, body, query, me) { return this.queue(() => this.core.api(method, path, body, query, me)); }
+  book() { return this.core.book(); }
 }
 
 const watcher = (env) => env.WATCHER.get(env.WATCHER.idFromName("ken"));
@@ -31,7 +32,7 @@ export default {
   async scheduled(event, env) { console.log("tick", await watcher(env).tick()); },
   async fetch(request, env) {
     const url = new URL(request.url), path = url.pathname, app = release(env);
-    const role = await roleOf(request.headers.get("authorization"), env, () => watcher(env).phoneKey());
+    const { role, me } = await whoIs(request.method, path, request.headers.get("authorization"), env, () => watcher(env).book());
     if (!role) return json(401, { error: "no" });
     if (!may(role, request.method, path)) return json(403, { error: "not allowed" });
     if (request.method === "GET" && path === "/update") return json(200, app ?? {});
@@ -46,7 +47,8 @@ export default {
       if (text.length > 20000) return json(413, { error: "too big" });
       try { body = text ? JSON.parse(text) : null; } catch { return json(400, { error: "bad json" }); }
     }
-    const [status, out] = await watcher(env).api(request.method, path, body, Object.fromEntries(url.searchParams));
+    if (role === "new" && !pairForm(body)) return json(400, { error: "bad pair" });    // 形の違うものは、見張り役の中まで通さない
+    const [status, out] = await watcher(env).api(request.method, path, body, Object.fromEntries(url.searchParams), me);
     return json(status, out);
   },
 };

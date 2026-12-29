@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { compact } from "../src/logic.js";
 import { Core } from "../src/core.js";
 import { History, KEEP, MAX_ROWS, PARTS, dayOf, hourOf } from "../src/history.js";
-import { digest, may, roleOf } from "../src/auth.js";
+import { digest, may, whoIs } from "../src/auth.js";
 
 const T0 = 1_800_000_000, NAMES = JSON.parse(readFileSync(new URL("../../android/app/src/main/assets/names.json", import.meta.url), "utf8")).items;
 const W = { id: 1, i: "84700003", s: "83000006", sd: "sell", op: "ge", t: 2400, on: 1 };
@@ -98,7 +98,7 @@ test("おかしな規模でも、1回に書く行は上限まで。知らない�
 });
 
 const K = { app: "a".repeat(64), pc: "b".repeat(64), admin: "c".repeat(64), own: "d".repeat(64) };
-const ENV = { APP_KEY: K.app, PC_KEY: K.pc, ADMIN_KEY: K.admin }, who = async (k, reg = "", env = ENV) => roleOf(k && `Bearer ${k}`, env, async () => reg);
+const ENV = { APP_KEY: K.app, PC_KEY: K.pc, ADMIN_KEY: K.admin }, who = async (k, reg = "", env = ENV) => (await whoIs("GET", "/state", k && `Bearer ${k}`, env, async () => ({ phone: reg, pcs: [] }))).role;
 test("鍵ごとに、できることが違う", async () => {
   const reg = await digest(K.own);
   assert.deepEqual([await who(K.app), await who(K.pc), await who(K.admin), await who(K.own)], ["app", "pc", "admin", null]);

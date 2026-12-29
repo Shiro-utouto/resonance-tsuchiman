@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 const url = process.env.SERVER_URL, [app, key] = ["app", "admin"].map((x) => execFileSync("node", ["tools/derive.mjs", x], { encoding: "utf8" }));
 const call = async (path, k) => { const r = await fetch(url + path, { headers: k ? { authorization: `Bearer ${k}` } : {} }); return [r.status, await r.json().catch(() => null)]; };
 console.log("鍵なし:", (await call("/state"))[0], "（401なら正しい）");
+console.log("PCを足す口: 鍵なしで番号を出す", (await fetch(url + "/pcs/new", { method: "POST", body: "{}" })).status, "（401）、形の違う番号", (await fetch(url + "/pair", { method: "POST", body: "{}" })).status, "（400。401なら、番号に対応する前の見張り役）");
 const [s1, st] = await call("/state", key);
 console.log("状態:", s1, "見張り", st?.watches?.length, "件、端末の登録", st?.device);
 // 配ったAPKの鍵。端末の登録が済めば403。書き換えは、読めないと分かった時だけ空の中身で試す（登録の前に試すと見張りを変えかねない）

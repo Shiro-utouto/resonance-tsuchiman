@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AGAIN, cleanGo, cleanLink, cleanSet, letters, pickLetter, spot } from "../src/shell.js";
+import { AGAIN, cleanCode, cleanGo, cleanLink, cleanSet, cleanUrl, letters, loud, pickLetter, spot } from "../src/shell.js";
 const names = { items: { 1: "コハク", 2: "金箔酒" }, stations: { 10: "A駅", 11: "B駅" } }, K = "ab".repeat(32), T = 1_800_000_000;
 test("設定は知っている形だけ受け取る", () => assert.deepEqual(cleanSet({ notif: false, widget: "x", off: ["10", "10", "99", 3], bad: 1, good: "コハク" }, names.stations), { notif: false, off: ["10"], good: "コハク" }));
+test("このPCでは知らせない見張りは、番号の形だけを覚え、その見張りの知らせだけを除く", () => {
+  assert.deepEqual(cleanSet({ mute: [5, 5, "6", -1, 1.5, null, 7] }, names.stations).mute, [5, 7]); assert.equal(cleanSet({ mute: Array.from({ length: 300 }, (_, k) => k + 1) }, names.stations).mute.length, 200); assert.ok(!("mute" in cleanSet({ mute: "5" }, names.stations)));
+  assert.deepEqual(loud([{ id: 5 }, { id: 6 }], [5]).map((e) => e.id), [6]); assert.equal(loud([{ id: 5 }], []).length, 1);
+});
+test("打った番号の形", () => { for (const x of ["012345", "012 345", " ０１２　３４５ ", "012-345"]) assert.equal(cleanCode(x), "012345", x); for (const x of ["", "12345", "1234567", "12345a", null, undefined]) assert.equal(cleanCode(x), null); assert.deepEqual(cleanUrl("watch.example.test"), { url: "https://watch.example.test" }); });
 test("住所と鍵の形", () => {
   assert.deepEqual(cleanLink(" watch.example.test/x ", K + "\n"), { url: "https://watch.example.test", key: K });
   for (const u of ["http://watch.example.test", "", "https://a:b@watch.example.test", "file:///c:/x", "http://127.0.0.1:1"]) assert.ok(cleanLink(u, K).error, u);

@@ -72,8 +72,8 @@ export function notices(events, log) {
   const first = events.length ? Math.min(...events.map((e) => e.at)) : Infinity;
   return [...events, ...log.filter((l) => l.at < first)].sort((a, b) => b.at - a.at || (b.n ?? 0) - (a.n ?? 0));
 }
-// 小窓に出す順。届いたもの、近いもの、PICKUP の順に並べる
-export function reel(watches, picks) {
-  const ws = sortWatches(watches.filter((w) => w.on)).map((w) => ({ kind: "watch", w, ph: phase(w, valueOf(w, w.p)) }));
-  return { list: [...ws, ...picks.map((p) => ({ kind: "pick", p }))], hit: ws.filter((x) => x.ph === "hit") };
+// 小窓に出す順。届いたもの、近いもの、PICKUP の順に並べる。mute はこのPCでは知らせない見張りで、届いても赤くしない
+export function reel(watches, picks, mute = []) {
+  const ws = sortWatches(watches.filter((w) => w.on)).map((w) => ({ kind: "watch", w, ph: phase(w, valueOf(w, w.p)), hush: mute.includes(w.id) }));
+  return { list: [...ws, ...picks.map((p) => ({ kind: "pick", p }))], hit: ws.filter((x) => x.ph === "hit" && !x.hush) };
 }

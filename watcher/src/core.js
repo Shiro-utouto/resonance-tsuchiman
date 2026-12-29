@@ -1,9 +1,11 @@
 import { compact, evaluate, mergeWatches, priceOf, READ_GAP } from "./logic.js";
 import { Fcm } from "./fcm.js";
 import { digest, same } from "./auth.js";
+import { idOf, LIFE, MAX_PCS, MISS, newCode, pairForm } from "./pair.js";
 
 const REFUSED = [401, 403, 429, 451];   // 断られたら、Kenが押し直すまで読みに行かない
 const EVENTS = 100;                     // PC用に残す知らせの数
+const SEEN_GAP = 20 * 3600;             // PCが最後に来た時刻は、1日に1回ほどだけ書く
 const QUIET_FAILS = 12;                 // 1時間続けて読めなければ、1回だけ知らせる
 
 // いま配っているアプリの版。組み立てのときに wrangler deploy --var で渡される
@@ -102,8 +104,31 @@ export class Core {
     return r;
   }
 
-  // アプリからの操作。鍵の確認は index.js で済んでいる
-  async api(method, path, body, query = {}) {
+  // 登録ずみの鍵の指紋
+  async book() { return { phone: await this.get("phoneKey", ""), pcs: (await this.get("pcs", [])).map((p) => p.mark) }; }
+
+  // つながっているPC。指紋は返さない
+  async pcs(me, now) {
+    const pair = await this.get("pair", null), first = this.env.PC_KEY ? [{ id: "key", name: "", at: null, seen: null }] : [];
+    return { pcs: [...first, ...(await this.get("pcs", [])).map(({ mark, ...p }) => p)].map((p) => ({ ...p, me: p.id === me })), until: pair && now < pair.until ? pair.until : 0, now };
+  }
+
+  // 番号が合えば、PCの指紋を登録する。違う、切れた、もう使った、の区別は教えない
+  async pair(f, now) {
+    const p = await this.get("pair", null), no = [403, { error: "bad code" }];
+    if (!p) return no;
+    if (now >= p.until) { await this.store.put("pair", null); return no; }
+    if (!same(p.code, f.code)) { await this.store.put("pair", p.miss + 1 >= MISS ? null : { ...p, miss: p.miss + 1 }); return no; }
+    await this.store.put("pair", null);
+    const list = await this.get("pcs", []);
+    if (list.some((x) => x.mark === f.mark)) return [200, { ok: true }];
+    if (list.length >= MAX_PCS) return [409, { error: "full" }];
+    await this.store.put("pcs", [...list, { id: idOf(f.mark), mark: f.mark, name: f.name, at: now, seen: now }]);
+    return [200, { ok: true }];
+  }
+
+  // アプリからの操作。鍵の確認は index.js で済んでいる。me は頼んできたPCの名札
+  async api(method, path, body, query = {}, me = null) {
     const now = this.clock(), key = `${method} ${path}`;
     if (key === "GET /state") return [200, await this.state(now)];
     if (key === "GET /prices") {
@@ -118,6 +143,8 @@ export class Core {
     }
     // PC版。見張りは1件ずつ変え、スマホで足した分を消さない
     if (key === "GET /pc") {
+      const list = await this.get("pcs", []), mine = list.find((p) => p.id === me);
+      if (mine && now - mine.seen > SEEN_GAP) await this.store.put("pcs", list.map((p) => (p === mine ? { ...p, seen: now } : p)));
       const ev = await this.get("events", { n: 0, list: [] }), after = Number(query.after) || 0;
       return [200, { ...(await this.state(now)), seq: ev.n, events: ev.list.filter((e) => e.n > after), since: this.history?.since() ?? null }];
     }
@@ -131,6 +158,20 @@ export class Core {
       if (!this.history || !query.name) return [400, { error: "bad history" }];
       return [200, this.history.read(query, now)];
     }
+    // PCを番号で足す、一覧を見る、外す
+    if (key === "GET /pcs") return [200, await this.pcs(me, now)];
+    if (key === "POST /pcs/new") {
+      if ((await this.get("pcs", [])).length >= MAX_PCS) return [409, { error: "full" }];
+      const pair = { code: newCode(), until: now + LIFE, miss: 0 };      // 前の番号は、ここで使えなくなる
+      await this.store.put("pair", pair);
+      return [200, { code: pair.code, until: pair.until, now }];
+    }
+    if (key === "POST /pcs/drop") {
+      const list = await this.get("pcs", []), rest = list.filter((p) => p.id !== body?.id);
+      if (rest.length !== list.length) await this.store.put("pcs", rest);
+      return [200, await this.pcs(me, now)];
+    }
+    if (key === "POST /pair") { const f = pairForm(body); return f ? this.pair(f, now) : [400, { error: "bad pair" }]; }
     // スマホが自分で作った鍵を登録する。1回だけ。同じ鍵をもう一度送るのはよい
     if (key === "PUT /key") {
       if (this.env.KEY_OPEN !== "1") return [403, { error: "closed" }];

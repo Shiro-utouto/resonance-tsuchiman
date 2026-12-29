@@ -32,8 +32,18 @@ jobs:
         run: node tools/pc/app.mjs "$RUNNER_TEMP/app"
       - name: 本物のマウスで押して、巻いて確かめる
         run: node tools/pc/shots.mjs "$RUNNER_TEMP/press" press
+      - name: アプリを2台動かして、番号でつなぎ、設定が混ざらないことを確かめる
+        run: node tools/pc/pair.mjs "$RUNNER_TEMP/pair" join && node tools/pc/pair.mjs "$RUNNER_TEMP/pair" set
+      - name: 見張り役の住所を調べる（公開のAPKと同じもの。鍵は受け取らない）
+        id: watcher
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash tools/where.sh
       - name: 組み立てる（更新を試すため、1つ前の番号でも作る）
         working-directory: pc
+        env:
+          SERVER_URL: ${{ steps.watcher.outputs.url }}
         run: |
           set -euo pipefail
           for V in "0.1.$((GITHUB_RUN_NUMBER - 1))" "0.1.$GITHUB_RUN_NUMBER"; do
@@ -42,7 +52,9 @@ jobs:
             mkdir -p "../made/$V" && cp out/*.exe out/latest.yml "../made/$V/"
           done
           echo "NEW=0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"; echo "OLD=0.1.$((GITHUB_RUN_NUMBER - 1))" >> "$GITHUB_ENV"
-      - name: 鍵と住所が入っていないか
+      - name: 鍵が入っていないか、住所は見張り役のものだけか
+        env:
+          SERVER_URL: ${{ steps.watcher.outputs.url }}
         run: node tools/pc/scan.mjs pc/out/win-unpacked
       - name: 入れる、更新する、消す
         run: node tools/pc/install.mjs "made/$OLD" "made/$NEW"

@@ -7,7 +7,7 @@ export const hm = (t) => { const d = new Date(t * 1000); return String(d.getHour
 export const pct = (q, rise) => (q ? `<i class="pc${q > 100 ? " up" : q < 100 ? " dn" : ""}">${q}%${rise === null || rise === undefined ? "" : rise ? '<var aria-label="上がり">▲</var>' : '<var aria-label="下がり">▼</var>'}</i>` : "");
 export const num = (w, v) => (w.u === "pct" ? v + "%" : n(v));
 export const word = (op) => (op === "ge" ? "以上" : "以下");
-export const moon = (ph, on = 1, cloud = "") => `<span class="moon ${ph}" aria-hidden="true">${on && ph === "hit" ? '<i class="ring"></i>' : ""}<img src="art/moon-${ph}.webp" alt="">${!on || cloud === "cout" ? `<img src="art/cloud.webp" alt="" class="cloud ${cloud}">` : ""}</span>`;
+export const moon = (ph, on = 1, cloud = "", hush = false) => `<span class="moon ${ph}${hush ? " hush" : ""}" aria-hidden="true">${on && ph === "hit" && !hush ? '<i class="ring"></i>' : ""}<img src="art/moon-${ph}.webp" alt="">${!on || cloud === "cout" ? `<img src="art/cloud.webp" alt="" class="cloud ${cloud}">` : ""}</span>`;
 export const left = (w) => { const v = valueOf(w, w.p), ph = phase(w, v); return { v, ph, text: !w.on ? "休み中" : ph === "none" ? "値段なし" : ph === "hit" ? "届いた" : `あと ${num(w, Math.round(Math.abs(v - w.t) * 100) / 100)}` }; };
 // 中身が変わった時だけ描き直し、打ち込み中の場所と巻いた位置を保つ
 export function put(el, html) {
