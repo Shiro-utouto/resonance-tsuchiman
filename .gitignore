@@ -12,3 +12,4 @@ google-services.json
 *firebase-adminsdk*.json
 dist/
 out/
+pc/home.json

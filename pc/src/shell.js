@@ -1,24 +1,33 @@
 // アプリの裏側の計算。Electron には触らない
 import { pickup } from "./logic.js";
-export const DEFAULTS = { off: [], notif: true, widget: true, pick: false, boot: false, good: "" };
+export const DEFAULTS = { off: [], mute: [], notif: true, widget: true, pick: false, boot: false, good: "" };
 export const AGAIN = 6 * 3600;                       // 同じ商品のPICKUPを、もう一度知らせるまで
 // 画面から来た設定は、知っている項目の、正しい形のものだけ受け取る
 export function cleanSet(x, stations) {
   const o = {};
   for (const k of ["notif", "widget", "pick", "boot"]) if (typeof x?.[k] === "boolean") o[k] = x[k];
   if (Array.isArray(x?.off)) o.off = [...new Set(x.off)].filter((s) => typeof s === "string" && Object.hasOwn(stations, s));
+  if (Array.isArray(x?.mute)) o.mute = [...new Set(x.mute)].filter((i) => Number.isSafeInteger(i) && i > 0).slice(-200);   // このPCでは知らせない見張り
   if (typeof x?.good === "string" && x.good.length <= 80) o.good = x.good;
   return o;
 }
-// 見張り役の住所と鍵の形。よければ {url, key}、だめなら {error}
-export function cleanLink(url, key, local = false) {
+// 見張り役の住所の形。よければ {url}、だめなら {error}
+export function cleanUrl(url, local = false) {
   let u; try { u = new URL(String(url ?? "").trim().replace(/^(?!https?:)/i, "https://")); } catch { return { error: "住所の形が違う。" }; }
   if (u.protocol !== "https:" && !(local && u.protocol === "http:" && u.hostname === "127.0.0.1")) return { error: "住所は https:// で始まるものを入れる。" };
   if (u.username || u.password || !(u.hostname.includes("."))) return { error: "住所の形が違う。" };
-  const k = String(key ?? "").trim();
-  if (!/^[0-9a-f]{64}$/.test(k)) return { error: "鍵の形が違う。0〜9とa〜fの64文字。" };
-  return { url: u.origin, key: k };
+  return { url: u.origin };
 }
+// 住所と鍵。よければ {url, key}
+export function cleanLink(url, key, local = false) {
+  const u = cleanUrl(url, local), k = String(key ?? "").trim(); if (u.error) return u;
+  if (!/^[0-9a-f]{64}$/.test(k)) return { error: "鍵の形が違う。0〜9とa〜fの64文字。" };
+  return { url: u.url, key: k };
+}
+// 打った番号。全角や、間の空きがあってもよい。違えば null
+export const cleanCode = (x) => { const c = String(x ?? "").normalize("NFKC").replace(/[\s-]/g, ""); return /^[0-9]{6}$/.test(c) ? c : null; };
+// このPCで知らせる分だけにする
+export const loud = (events, mute) => events.filter((e) => !mute.includes(e.id));
 // 画面から来た見張りの、通してよい形だけ
 export const cleanWatch = (w) => ({ id: Number(w?.id), i: String(w?.i), s: String(w?.s), sd: w?.sd === "buy" ? "buy" : "sell", op: w?.op === "le" ? "le" : "ge", t: Number(w?.t), on: w?.on ? 1 : 0, ...(w?.u === "pct" ? { u: "pct" } : {}) });
 const n = (x) => x.toLocaleString("ja-JP");

@@ -22,6 +22,7 @@ test("見張りは届いた、近い、休みの順", () => {
   const w = (id, v, on = 1) => ({ id, op: "ge", t: 100, on, p: v ? [v, T, 100] : null });
   assert.deepEqual(sortWatches([w(1, 50), w(2, 0), w(3, 97), w(4, 100, 0), w(5, 101), w(6, 90)]).map((x) => x.id), [5, 3, 6, 1, 2, 4]);
   const r = reel([w(1, 50), w(5, 101), w(4, 100, 0)], [{ name: "x" }]); assert.equal(r.hit.length, 1); assert.deepEqual(r.list.map((x) => x.kind), ["watch", "watch", "pick"]);
+  const q = reel([w(1, 50), w(5, 101)], [], [5]); assert.equal(q.hit.length, 0); assert.equal(q.list.length, 2); assert.equal(reel([w(5, 101), w(6, 102)], [], [5]).hit[0].w.id, 6);      // このPCでは知らせない分は、赤くしない
 });
 test("お知らせは、PCの記録より前だけスマホの記録で補う", () => { assert.deepEqual(notices([{ n: 1, at: 50 }, { n: 2, at: 60 }], [{ at: 60 }, { at: 50 }, { at: 40 }]).map((x) => x.at), [60, 50, 40]); });
 test("やり取り：値段は新しく読んだ時だけ、知らせは1回だけ、過去の分は知らせない", async () => {

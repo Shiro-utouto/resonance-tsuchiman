@@ -20,5 +20,8 @@ export async function make() {
   for (const f of ["moon-far", "moon-near", "moon-soon", "moon-hit", "moon-none", "cloud", "page"]) cpSync(at(APP + `art/${f}.webp`), at(`dist/art/${f}.webp`));
   cpSync(at(APP + "fonts"), at("dist/fonts"), { recursive: true }); cpSync(at(APP + "names.json"), at("dist/names.json"));
   licenses(Object.keys(made.metafile.inputs));
+  // 見張り役の住所。配布用に組み立てる時だけ SERVER_URL で渡す。鍵は入れない。なければ「はじめに」で住所も聞く
+  const url = process.env.SERVER_URL || ""; if (url && !/^https:\/\/[a-z0-9.-]+$/.test(url)) throw Error("SERVER_URL の形が違う");
+  writeFileSync(at("home.json"), JSON.stringify({ url }));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await make();
