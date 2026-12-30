@@ -15,6 +15,18 @@ export function points(h, { i, s, sd, u }, live, end) {
   if (!v) return out;
   return [...out.filter((p) => p.t0 + HOUR <= live.ti), { t: live.ti, v, live: true }];     // いまの値段と同じ時間の記録は、いまの値段に替える
 }
+// 全部の駅を合わせた、直近の days 日でいちばん高い（買うなら安い）値段。list はいまの値段（offers の形）、h は駅を決めずに聞いた記録
+// → {s, t, v, live?, kept（記録が1つでもあるか）, since（記録が days 日に足りない時だけ、記録を始めた日）}。同じ値段なら新しい方
+export function peak(h, sd, list, end, days = 7) {
+  const from = end - days * DAY, start = h?.since === null || h?.since === undefined ? null : h.since * DAY - JST; let top = null, kept = false;
+  const see = (p) => { if (!top || (p.v === top.v ? p.t > top.t : sd === "buy" ? p.v < top.v : p.v > top.v)) top = p; };
+  for (const d of h?.days ?? []) for (const r of d.rows) {
+    if (r.sd !== sd) continue;
+    r.p.forEach((v, k) => { const t = d.day * DAY - JST + k * HOUR; if (v !== null && t + HOUR / 2 >= from && t <= end) { kept = true; see({ s: r.s, t, v }); } });
+  }
+  for (const o of list) see({ s: o.s, t: o.ti, v: o.v, live: true });
+  return top && { ...top, kept, since: start !== null && start + DAY > from ? start : null };
+}
 // 見る期間で切る。記録がまだ足りない時は、ある分だけに縮める（1日より短くはしない）。short は、縮めたかどうか
 export function cut(pts, days, end) {
   const want = end - days * DAY, first = pts[0]?.t ?? end, from = Math.max(want, Math.min(first - HOUR / 2, end - DAY));

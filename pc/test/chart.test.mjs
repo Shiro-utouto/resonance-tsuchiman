@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { cut, near, path, place, points, scale, stats, ticks, times } from "../src/chart.js";
+import { cut, near, path, peak, place, points, scale, stats, ticks, times } from "../src/chart.js";
 import { cleanAsk } from "../src/shell.js";
 import { History, dayOf } from "../../watcher/src/history.js";
 const D = 20800, T0 = D * 86400 - 9 * 3600, H = 3600, me = { i: "1", s: "10", sd: "sell" };       // T0 は、日本時間の0時
@@ -12,6 +12,14 @@ test("記録を時刻の順に並べ、同じ品、駅、向きだけを使う�
   assert.deepEqual(l.map((p) => [(p.t - T0) / H, p.v]), [[-0.5, 4], [0.5, 5], [2.5, 7], [(end - 60 - T0) / H, 8]]); assert.ok(l.at(-1).live);      // 3時台の記録は、いまの値段に替わる
   assert.deepEqual(points(h, { ...me, u: "pct" }, null, end).map((p) => p.v), [123, 100, 102, 103]); assert.ok(points(h, me, null, end).every((p) => p.t <= end));
   assert.deepEqual(points(null, me, null, end), []); assert.equal(points(null, me, { v: 8, q: null, ti: end }, end).length, 1); assert.equal(points(null, { ...me, u: "pct" }, { v: 8, q: null, ti: end }, end).length, 0);
+});
+test("参考の値段：全部の駅と、番号の違う同じ品を合わせた、直近7日の一番。買うなら安い方", () => {
+  const end = T0 + 12 * H + 1800, days = [{ day: D - 8, rows: [row({ 20: 999 })] }, { day: D - 7, rows: [row({ 11: 900, 13: 50 })] }, { day: D - 2, rows: [row({ 5: 70 }), row({ 6: 80 }, { i: "2", s: "11" }), row({ 7: 9999 }, { sd: "buy" }), row({ 8: 5 }, { sd: "buy", s: "12" })] }], h = { since: D - 100, days }, now = [{ s: "10", v: 60, ti: end - 60 }];
+  assert.deepEqual(peak(h, "sell", now, end), { s: "11", t: T0 - 2 * 86400 + 6 * H, v: 80, kept: true, since: null });                      // 7日より前の 999 と 900 は使わない
+  assert.deepEqual([peak(h, "buy", [], end).v, peak(h, "buy", [], end).s, peak(h, "buy", [{ s: "10", v: 4, ti: end }], end).live], [5, "12", true]);
+  assert.deepEqual([peak(h, "sell", [{ s: "13", v: 80, ti: end }], end).s, peak(h, "sell", [{ s: "13", v: 80, ti: end }], end).live], ["13", true]);      // 同じ値段なら新しい方
+  assert.equal(peak({ ...h, since: D - 2 }, "sell", now, end).since, T0 - 2 * 86400); assert.equal(peak({ ...h, since: D - 7 }, "sell", now, end).since, T0 - 7 * 86400); assert.equal(peak({ ...h, since: D - 8 }, "sell", now, end).since, null);
+  assert.equal(peak({ since: null, days: [] }, "sell", now, end).kept, false); assert.equal(peak({ since: null, days: [] }, "sell", [], end), null); assert.equal(peak(null, "sell", [], end), null);
 });
 test("期間で切る。記録が足りない時は、ある分だけにして、そう伝える", () => {
   const end = T0, all = Array.from({ length: 24 * 40 }, (_, k) => ({ t: end - k * H, v: k })).reverse();
@@ -42,5 +50,5 @@ test("見張り役の本物の記録から、そのまま読める", () => {
   assert.ok(l.length >= 30 && l.length <= 32, String(l.length)); assert.equal(dayOf(end), D + 1); for (let k = 1; k < l.length; k++) { assert.ok(l[k].t > l[k - 1].t && l[k].t - l[k - 1].t <= H && l[k].v >= l[k - 1].v); }
 });
 test("記録の頼み方は、正しい形だけ通す", () => {
-  assert.equal(cleanAsk({ name: "A&days=9", s: "10", sd: "x", days: 999 }), "name=A%26days%3D9&s=10&sd=sell&days=31"); for (const x of [null, {}, { name: "", s: "1" }, { name: "a", s: "1/2" }, { name: "a".repeat(81), s: "1" }, { name: 5, s: "1" }]) assert.equal(cleanAsk(x), null);
+  assert.equal(cleanAsk({ name: "A&days=9", s: "10", sd: "x", days: 999 }), "name=A%26days%3D9&s=10&sd=sell&days=31"); assert.equal(cleanAsk({ name: "コ", sd: "buy", days: 8 }), "name=%E3%82%B3&sd=buy&days=8"); for (const x of [null, {}, { name: "", s: "1" }, { name: "a", s: null }, { name: "a", s: "" }, { name: "a", s: "1/2" }, { name: "a".repeat(81), s: "1" }, { name: 5, s: "1" }]) assert.equal(cleanAsk(x), null);
 });
