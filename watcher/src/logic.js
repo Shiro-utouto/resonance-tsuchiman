@@ -37,6 +37,19 @@ export const priceOf = (prices, w, now) => {
   return p && now - p[1] <= STALE ? p : null;
 };
 
+// 「どこかの駅」の見張りは、駅の番号を ANY にする。項目を足さないのは、0.7 までのスマホが、見張りを決まった項目だけで丸ごと送り返すから
+export const ANY = "0";
+// その向きの値段を、駅ごとに1つずつ、目標に有利な順で返す。ids は同じ商品名の番号（駅ごとに番号が違うので、まとめて見る）
+export function spread(prices, w, now, ids) {
+  const good = (a, b) => (w.op === "ge" ? a > b : a < b), out = [];
+  for (const [s, items] of Object.entries(prices?.[w.sd] ?? {})) {
+    let b = null;
+    for (const i of ids) { const p = items[i], v = p && now - p[1] <= STALE ? valueOf(w, p) : undefined; if (v !== undefined && (!b || good(v, b.v))) b = { s, i, p, v }; }
+    if (b) out.push(b);
+  }
+  return out.sort((a, b) => (a.v === b.v ? a.s.localeCompare(b.s) : good(a.v, b.v) ? -1 : 1));
+}
+
 // 目標と比べる数。u が "pct" の見張りはパーセント、それ以外は値段
 export const valueOf = (w, p) => (w.u === "pct" ? p?.[2] : p?.[0]);
 
@@ -45,11 +58,23 @@ export const reached = (w, price) => (w.op === "ge" ? price >= w.t : price <= w.
 // 新しく目標に届いた見張りを返す。値段が分からないときは、前の状態のまま何もしない。
 // hit は「スマホへもう知らせた」、ev は「PC用の知らせにもう残した」の印。片方の失敗がもう片方に響かないよう、分けて持つ。
 // 目標から外れるとどちらも消えるので、また届けば知らせる。
+// 「どこかの駅」の hit と ev は、知らせた駅の番号の並び。駅ごとに消えたり付いたりする。新しく届いた駅は1つの知らせにまとめる。
 const off = ({ ev, ...w }) => ({ ...w, hit: 0 });
-export function evaluate(watches, prices, now) {
+const bundle = (w, l) => ({ id: w.id, i: l[0].i, s: l[0].s, sd: w.sd, op: w.op, t: w.t, v: l[0].p[0], ti: l[0].p[1], ...(w.u ? { u: w.u, q: l[0].v } : {}), any: 1, more: l.slice(1).map((x) => [x.s, x.p[0], ...(w.u ? [x.v] : [])]) });
+export const placesOf = (h) => [h.s, ...h.more.map((x) => x[0])];
+export function evaluate(watches, prices, now, kin = (i) => [i]) {
   const hits = [], events = [], next = [];
   for (const w of watches) {
     if (!w.on) { next.push(off(w)); continue; }
+    if (w.s === ANY) {
+      const all = spread(prices, w, now, kin(w.i)), here = all.filter((x) => reached(w, x.v)), gone = all.filter((x) => !reached(w, x.v)).map((x) => x.s);
+      const still = (l) => (Array.isArray(l) ? l.filter((s) => !gone.includes(s)) : []), hit = still(w.hit), ev = still(w.ev);     // 値段の分からない駅は、前のまま
+      const a = here.filter((x) => !hit.includes(x.s)), b = here.filter((x) => !ev.includes(x.s));
+      if (a.length) hits.push(bundle(w, a));
+      if (b.length) events.push(bundle(w, b));
+      next.push({ ...w, hit, ev: [...ev, ...b.map((x) => x.s)] });
+      continue;
+    }
     const p = priceOf(prices, w, now), v = valueOf(w, p);
     if (v === undefined) { next.push(w); continue; }
     if (!reached(w, v)) { next.push(off(w)); continue; }

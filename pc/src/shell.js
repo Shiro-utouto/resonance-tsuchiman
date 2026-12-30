@@ -38,9 +38,11 @@ export function cleanAsk(x) {
 const n = (x) => x.toLocaleString("ja-JP");
 // 届いた知らせを、通知の文にする。たくさんある時は1つにまとめる
 export function letters(events, names, away = false) {
-  const item = (e) => names.items[e.i] ?? "商品 " + e.i, sta = (e) => names.stations[e.s] ?? "駅 " + e.s;
+  const item = (e) => names.items[e.i] ?? "商品 " + e.i, at = (s) => names.stations[s] ?? "駅 " + s, sta = (e) => at(e.s) + (e.more?.length ? ` ほか${e.more.length}駅` : "");
+  // 「どこかの駅」で同時に届いた分。3駅まで並べる
+  const all = (e) => [[e.s, e.v, e.q], ...(e.more ?? [])], one = ([s, v, q]) => `${at(s)}で ${n(v)}${q ? `（${q}%）` : ""}`;
   if (events.length > 3 || (away && events.length > 1)) return [{ title: `${away ? "留守の間に" : ""}${events.length}件が届いた`, body: events.slice(-3).reverse().map((e) => `${item(e)} ${n(e.v)}（${sta(e)}）`).join("\n"), go: "log" }];
-  return events.map((e) => ({ title: `${item(e)}が届いた`, body: `${sta(e)}で ${n(e.v)}${e.q ? `（${e.q}%）` : ""}。目標は ${e.u === "pct" ? e.t + "%" : n(e.t)} ${e.op === "ge" ? "以上" : "以下"}`, go: e.sd === "buy" ? "log" : "map/" + item(e) }));
+  return events.map((e) => ({ title: `${item(e)}が${e.more?.length ? `${all(e).length}つの駅で` : ""}届いた`, body: `${all(e).slice(0, 3).map(one).join("、")}${all(e).length > 3 ? `、ほか${all(e).length - 3}駅` : ""}。目標は ${e.u === "pct" ? e.t + "%" : n(e.t)} ${e.op === "ge" ? "以上" : "以下"}`, go: e.sd === "buy" ? "log" : "map/" + item(e) }));
 }
 // PICKUPの通知。told は {商品名: 前に知らせた時刻}。→ {letter, told}
 export function pickLetter(prices, names, off, told, now) {

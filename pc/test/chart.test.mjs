@@ -13,6 +13,10 @@ test("記録を時刻の順に並べ、同じ品、駅、向きだけを使う�
   assert.deepEqual(points(h, { ...me, u: "pct" }, null, end).map((p) => p.v), [123, 100, 102, 103]); assert.ok(points(h, me, null, end).every((p) => p.t <= end));
   assert.deepEqual(points(null, me, null, end), []); assert.equal(points(null, me, { v: 8, q: null, ti: end }, end).length, 1); assert.equal(points(null, { ...me, u: "pct" }, { v: 8, q: null, ti: end }, end).length, 0);
 });
+test("「どこかの駅」の線は、時間ごとに全部の駅の一番", () => {
+  const h = { days: [{ day: D, rows: [row({ 0: 5, 2: 7 }), row({ 0: 9, 1: 3 }, { i: "2", s: "11" }), row({ 1: 99 }, { sd: "buy" })] }] }, end = T0 + 6 * H, x = { ...me, s: "0" };
+  assert.deepEqual(points(h, { ...x, op: "ge" }, null, end).map((p) => p.v), [9, 3, 7]); assert.deepEqual(points(h, { ...x, op: "le" }, null, end).map((p) => p.v), [5, 3, 7]); assert.deepEqual(points(h, { ...x, op: "ge" }, { v: 8, ti: end }, end).at(-1).v, 8);
+});
 test("参考の値段：全部の駅と、番号の違う同じ品を合わせた、直近7日の一番。買うなら安い方", () => {
   const end = T0 + 12 * H + 1800, days = [{ day: D - 8, rows: [row({ 20: 999 })] }, { day: D - 7, rows: [row({ 11: 900, 13: 50 })] }, { day: D - 2, rows: [row({ 5: 70 }), row({ 6: 80 }, { i: "2", s: "11" }), row({ 7: 9999 }, { sd: "buy" }), row({ 8: 5 }, { sd: "buy", s: "12" })] }], h = { since: D - 100, days }, now = [{ s: "10", v: 60, ti: end - 60 }];
   assert.deepEqual(peak(h, "sell", now, end), { s: "11", t: T0 - 2 * 86400 + 6 * H, v: 80, kept: true, since: null });                      // 7日より前の 999 と 900 は使わない

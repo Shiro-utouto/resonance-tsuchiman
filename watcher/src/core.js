@@ -1,4 +1,4 @@
-import { compact, evaluate, mergeWatches, priceOf, READ_GAP } from "./logic.js";
+import { ANY, compact, evaluate, MAX_WATCHES, mergeWatches, placesOf, priceOf, READ_GAP, spread } from "./logic.js";
 import { Fcm } from "./fcm.js";
 import { digest, same } from "./auth.js";
 import { idOf, LIFE, MAX_PCS, MISS, newCode, pairForm } from "./pair.js";
@@ -21,13 +21,15 @@ function sampleOf(b) {
 }
 
 export class Core {
-  // store: get/put、fetcher: fetch、clock: 今の秒、history: 値段の記録（なければ残さない）
-  constructor(store, env, fetcher, clock, history = null) {
-    Object.assign(this, { store, env, fetch: fetcher, clock, history });
+  // store: get/put、fetcher: fetch、clock: 今の秒、history: 値段の記録（なければ残さない）、items: {商品の番号: 商品名}
+  constructor(store, env, fetcher, clock, history = null, items = {}) {
+    Object.assign(this, { store, env, fetch: fetcher, clock, history, items });
+    this.same = new Map(); for (const [i, name] of Object.entries(items)) this.same.set(name, [...(this.same.get(name) ?? []), i]);
     this.fcm = new Fcm(env.FIREBASE_SERVICE_ACCOUNT, fetcher);
   }
 
   get = async (k, d) => (await this.store.get(k)) ?? d;
+  kin = (i) => (Object.hasOwn(this.items, i) ? this.same.get(this.items[i]) : [i]);     // 同じ商品名の番号
 
   // 5分ごとに呼ばれる
   async tick() {
@@ -72,7 +74,7 @@ export class Core {
   }
 
   async check(prices, now) {
-    const { hits, events, watches } = evaluate(await this.get("watches", []), prices, now);
+    const { hits, events, watches } = evaluate(await this.get("watches", []), prices, now, this.kin);
     if (events.length) {     // スマホへ送る前に残す。送れなくても、PCには届く
       const old = await this.get("events", { n: 0, list: [] });
       const add = events.map((h, k) => ({ n: old.n + 1 + k, ...h, at: now }));
@@ -81,9 +83,10 @@ export class Core {
     }
     const sent = [];
     for (const h of hits) {
-      const r = await this.push({ kind: "hit", id: h.id, i: h.i, s: h.s, sd: h.sd, op: h.op, t: h.t, v: h.v, ...(h.u ? { u: h.u, q: h.q } : {}), at: now }, now);
+      // 「どこかの駅」は、駅ごとに別の通知として残す（id が同じだと、前の駅の通知が消える）。ほかの駅は more に「駅:値段（:パーセント）」で並べる
+      const r = await this.push({ kind: "hit", id: h.any ? `${h.id}/${h.s}` : h.id, i: h.i, s: h.s, sd: h.sd, op: h.op, t: h.t, v: h.v, ...(h.u ? { u: h.u, q: h.q } : {}), ...(h.any && h.more.length ? { more: h.more.map((x) => x.join(":")).join(",") } : {}), at: now }, now);
       if (r !== "sent") continue;    // 送れなければ印をつけず、次の回にもう一度試す
-      watches.find((w) => w.id === h.id).hit = 1;
+      const w = watches.find((w) => w.id === h.id); w.hit = h.any ? [...w.hit, ...placesOf(h)] : 1;
       sent.push({ ...h, at: now });
     }
     await this.store.put("watches", watches);
@@ -130,7 +133,7 @@ export class Core {
   // アプリからの操作。鍵の確認は index.js で済んでいる。me は頼んできたPCの名札
   async api(method, path, body, query = {}, me = null) {
     const now = this.clock(), key = `${method} ${path}`;
-    if (key === "GET /state") return [200, await this.state(now)];
+    if (key === "GET /state") { const s = await this.state(now); if (me !== "admin") await this.saw(s.watches); return [200, s]; }
     if (key === "GET /prices") {
       const st = await this.get("status", {});
       // まだ一度も読んでいない、または見張りがなく古いときだけ読む。間隔の下限は同じ
@@ -138,8 +141,12 @@ export class Core {
       return [200, { prices: await this.get("prices", null), status: await this.get("status", {}) }];
     }
     if (key === "PUT /watches") {
-      const w = mergeWatches(body?.watches, await this.get("watches", []));
-      return w ? [200, await this.save(w, now)] : [400, { error: "bad watches" }];
+      // スマホは一覧を丸ごと送る。PCで足したばかりで、スマホがまだ受け取っていない見張りは、消さずに残す
+      const old = await this.get("watches", []), saw = await this.get("phoneSaw", null), w = mergeWatches(body?.watches, old);
+      if (!w) return [400, { error: "bad watches" }];
+      const late = saw ? old.filter((o) => !saw.includes(o.id) && !w.some((x) => x.id === o.id)) : [], s = await this.save([...w, ...late].slice(0, MAX_WATCHES), now);
+      await this.saw(s.watches);
+      return [200, s];
     }
     // PC版。見張りは1件ずつ変え、スマホで足した分を消さない
     if (key === "GET /pc") {
@@ -187,7 +194,10 @@ export class Core {
       await this.store.put("token", body.token);
       return [200, { ok: true }];
     }
-    if (key === "POST /test") return [200, { result: await this.push({ kind: "test", ...sampleOf(body) }, now) }];
+    if (key === "POST /test") {
+      const x = sampleOf(body); if (x.s === ANY) x.s = spread(await this.get("prices", null), x, now, this.kin(x.i))[0]?.s;      // 0.7 は「どこかの駅」の番号のまま頼んでくる
+      return [200, { result: await this.push({ kind: "test", ...("s" in x && !x.s ? {} : x) }, now) }];
+    }
     if (key === "POST /retry") {
       const { refused, why, ...st } = await this.get("status", {});
       await this.store.put("status", st);
@@ -204,10 +214,18 @@ export class Core {
     return this.state(now);
   }
 
+  // スマホが受け取った見張りの番号。変わった時だけ書く
+  async saw(watches) {
+    const ids = watches.map((w) => w.id), old = await this.get("phoneSaw", null);
+    if (!old || old.join() !== ids.join()) await this.store.put("phoneSaw", ids);
+  }
+
+  // any は「どこかの駅」を見張れる印。ps は、「どこかの駅」の見張りで、いまいちばん目標に近い駅
   async state(now) {
-    const prices = await this.get("prices", null);
+    const prices = await this.get("prices", null), best = (w) => { const b = spread(prices, w, now, this.kin(w.i))[0]; return { p: b?.p ?? null, ps: b?.s ?? "" }; };
     return {
-      watches: (await this.get("watches", [])).map((w) => ({ ...w, p: priceOf(prices, w, now) })),
+      any: 1,
+      watches: (await this.get("watches", [])).map((w) => ({ ...w, ...(w.s === ANY ? best(w) : { p: priceOf(prices, w, now) }) })),
       log: await this.get("log", []),
       status: await this.get("status", {}),
       device: Boolean(await this.get("token")),

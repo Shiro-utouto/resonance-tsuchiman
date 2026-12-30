@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { best, fold, goods, notices, offers, phase, pickup, reel, sortWatches } from "../src/logic.js";
+import { best, fold, goods, nearest, notices, offers, phase, pickup, reel, sortWatches } from "../src/logic.js";
 import { Feed } from "../src/feed.js";
 const T = 1_800_000_000, items = { 1: "コハク", 2: "コハク", 3: "金箔酒", 4: "マラカイト" };
 const prices = { sell: { 10: { 1: [100, T, 125, 1], 2: [130, T, 121, 0], 3: [50, T, 119] }, 11: { 1: [140, T, 124, 0], 4: [900, T, 131, 1] }, 12: { 1: [999, T - 7 * 3600, 190] } }, buy: { 10: { 1: [80, T, 90] }, 11: { 1: [70, T, 85] } } };
@@ -12,6 +12,9 @@ test("駅ごとに1つ、有利な順。古い値段は使わない", () => {
   assert.deepEqual(offers(prices, items, "コハク", "sell", T).map((o) => [o.s, o.v]), [["11", 140], ["10", 130]]);
   assert.deepEqual(offers(prices, items, "コハク", "buy", T).map((o) => [o.s, o.v]), [["11", 70], ["10", 80]]);
   const l = offers(prices, items, "コハク", "sell", T); assert.equal(best(l, []).gap, 10); assert.equal(best(l, ["11"]).top.s, "10"); assert.equal(best(l, ["10", "11"]).top, null);
+});
+test("「どこかの駅」で、いま目標にいちばん近い駅", () => {
+  const l = [{ s: "1", v: 100, q: 130 }, { s: "2", v: 120, q: null }, { s: "3", v: 90, q: 80 }]; assert.deepEqual([["ge"], ["le"], ["ge", "pct"], ["le", "pct"]].map(([op, u]) => nearest(l, { op, u }).s), ["2", "3", "1", "3"]); assert.equal(nearest([], { op: "ge" }), null); assert.equal(nearest([l[1]], { op: "ge", u: "pct" }), null);
 });
 test("PICKUP は120%以上だけ、同じ商品は1つ、行けない駅は除く", () => {
   assert.deepEqual(pickup(prices, items, [], T).map((p) => [p.name, p.s, p.q]), [["マラカイト", "11", 131], ["コハク", "11", 124]]);

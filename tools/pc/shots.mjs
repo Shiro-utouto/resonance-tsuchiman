@@ -1,7 +1,7 @@
-// PC版の試し版を Edge で開き、写真を撮りながら動きを確かめる： node tools/pc/shots.mjs 置き場 [look|look2|act|size|press|ref]
+// PC版の試し版を Edge で開き、写真を撮りながら動きを確かめる： node tools/pc/shots.mjs 置き場 [look|look2|act|size|press|ref|any]
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-const OUT = process.argv[2], WHAT = process.argv[3] || "look", PORT = 8790 + ["look", "act", "size", "press", "ref", "look2"].indexOf(WHAT) + 1, DBG = PORT + 600, BASE = `http://127.0.0.1:${PORT}`, nap = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(OUT, { recursive: true });
+const OUT = process.argv[2], WHAT = process.argv[3] || "look", PORT = 8801 + ["look", "act", "size", "press", "ref", "look2", "any"].indexOf(WHAT), DBG = PORT + 700, BASE = `http://127.0.0.1:${PORT}`, nap = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(OUT, { recursive: true });
 const srv = spawn(process.execPath, ["tools/pc/server.mjs"], { stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, PORT, NOBUILD: "1" } });
 const ed = spawn(process.env.BROWSER_BIN || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", ["--headless=new", "--window-size=2600,1500",      /* 本当の窓が試す大きさより小さいと、はみ出した所にホイールが届かない */ "--ignore-gpu-blocklist", `--remote-debugging-port=${DBG}`, `--user-data-dir=${OUT}/edge-${WHAT}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
 let bad = 0; const ok = (t, v, more = "") => { if (!v) bad++; console.log(v ? "OK  " : "だめ", t, more); };
@@ -45,10 +45,29 @@ return [b===v.toLocaleString("ja-JP")&&st.has(s)&&(d?line.includes(d.toLocaleStr
     await toMap("norec"); ok("参考：記録を受け取れなくても、順位は出る", /受け取れなかった/.test(await text(".ref")) && (await js("document.querySelectorAll('.rk button').length")) > 3);
     await toMap("noprice"); ok("参考：値段がなくても止まらない", await js("!!document.querySelector('.gd h2')"));
   }
+  if (WHAT === "any") {     // 「どこかの駅」の見張り
+    const pc = async () => (await (await fetch(BASE + "/pc?after=0")).json()), row = (t) => `[...document.querySelectorAll(".row")].find(r=>r.querySelector(".nm button").textContent===${JSON.stringify(t)})`, flat = async (t) => { const o = await over(); ok("  はみ出しなし " + t, !o, o); };
+    for (const [w, h] of [[1100, 660], [1280, 720], [1920, 1080]]) {
+      await size(w, h); await open("any"); await until("document.querySelectorAll('.row').length===5"); await nap(500); await shot("any-watch-" + w); await flat("見張り " + w);
+      await js(`${row("マラカイト")}.querySelector("[data-act=graph]").click()`); await until("!!document.querySelector('.graph .ln')"); await shot("any-graph-" + w); await click('[data-act="ungraph"]');
+      await click('[data-tab="log"]'); await nap(200); await shot("any-log-" + w); await flat("お知らせ " + w); await click('[data-tab="watch"]'); await click('[data-act="add"]'); await js(`(()=>{const f=document.getElementById("fq");f.value="もるがな";f.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+      await js(`(()=>{const f=document.getElementById("fq");f.value="マラカイト";f.dispatchEvent(new Event("input",{bubbles:true}))})()`); await press("Enter"); await click(".st .any"); await nap(250); await shot("any-form-" + w); await flat("足す " + w); ok("  誓いの文", /マラカイトが、どこか1つの駅で/.test(await text("#form .tell"))); await click('.foot [data-act="close"]');
+    }
+    await size(1280, 720); await open("any"); await until("document.querySelectorAll('.row').length===5"); const d = await pc(), e = d.events.at(-1);
+    ok("同時に届いた3駅が1つの知らせ", d.events.filter((x) => x.more?.length).length === 1 && e.more.length === 2, JSON.stringify(e.more)); ok("一覧に、いまの駅が出る", new RegExp("どこかの駅\\s*いま ").test(await js(`${row("コハク")}.querySelector(".nm").innerText`)));
+    const lines = await js(`(()=>{const w=__t.state().watches.find(w=>w.id===1000);return fetch("names.json").then(r=>r.json()).then(m=>{let b=0;for(const s in __t.state().prices.sell)for(const i in __t.state().prices.sell[s])if(m.items[i]==="マラカイト")b=Math.max(b,__t.state().prices.sell[s][i][0]);return [w.p[0],b]})})()`); ok("いまの値段は、全部の駅の一番", lines[0] === lines[1], lines.join());
+    await click('[data-tab="log"]'); ok("お知らせに、ほかの駅と値段が出る", /ほか .+ [\d,]+、.+ [\d,]+/.test(await text(".lg button"))); await click('[data-tab="watch"]');
+    await click('[data-act="add"]'); await js(`(()=>{const f=document.getElementById("fq");f.value="鉄鉱石";f.dispatchEvent(new Event("input",{bubbles:true}))})()`); const nm = await text("#form [data-act=fgood] span"); await press("Enter"); await click(".st .any"); const t0 = Number(await js("document.getElementById('ft').value")), top = Number((await text(".st .any b")).replace(/,/g, "")); ok("目標は、いまの一番から決まる", t0 > top && t0 < top * 1.1, nm + " " + top + " → " + t0);
+    await press("Enter"); await until("document.querySelectorAll('.row').length===6"); const w = (await pc()).watches.at(-1); ok("見張り役に「どこかの駅」で届く", w.s === "0" && w.t === t0 && w.p[0] === top);
+    await js(`${row(nm)}.querySelector("[data-act=edit]").click()`); ok("直す時も「どこかの駅」が選ばれている", await js("document.querySelector('.st .any').ariaPressed==='true'")); await click("[data-act=fst]:not(.any)"); await press("Enter"); await nap(400); ok("駅ごとの見張りに変えられる", (await pc()).watches.at(-1).s !== "0");
+    await js(`${row("マラカイト")}.querySelector("[data-act=graph]").click()`); await until("!!document.querySelector('.graph .ln')"); ok("グラフは全部の駅の一番", /全部の駅でいちばん高い値段/.test(await text(".gh"))); await click('[data-act="gmap"]'); await until("!!document.querySelector('.spot h3')"); ok("地図で見ると、いまの1位の駅が開く", (await text(".spot h3")) === (await text(".rk .one span")));
+    await click('[data-tab="watch"]'); await js(`${row("コハク")}.querySelector("[data-act=rest]").click()`); await nap(300); ok("休ませられる", (await pc()).watches.find((x) => x.id === 1001).on === 0); await js(`${row("コハク")}.querySelector("[data-act=drop]").click()`); await nap(300); await click('[data-act="undo"]'); await nap(300); ok("消して、戻せる", (await pc()).watches.find((x) => x.id === 1001)?.s === "0");
+    await size(340, 136, 2); await open("any", "/widget.html", 900); await shot("any-widget"); await size(1280, 720); await open("old"); await until("document.querySelectorAll('.row').length===5"); await click('[data-act="edit"]'); ok("知らない見張り役の時は、「どこかの駅」を出さない", await js("!document.querySelector('.st .any')&&document.querySelectorAll('.st button').length>2"));
+  }
   if (WHAT === "act") {
     await size(1280, 720); await open("full");
     const n0 = await js("document.querySelectorAll('.row').length"); await click('[data-act="add"]'); await js(`(()=>{const f=document.getElementById("fq");f.value="まらか";f.dispatchEvent(new Event("input",{bubbles:true}))})()`); ok("ひらがなで見つかる", (await text("#form .fl"))?.startsWith("マラカイト")); ok("打っても欄から外れない", await js("document.activeElement.id==='fq'"));
-    await press("Enter"); await click("[data-act=fst]"); ok("誓いの文が出る", /マラカイトが、/.test(await text("#form .tell"))); await press("Enter"); await nap(500); ok("見張りが1件増える", (await js("document.querySelectorAll('.row').length")) === n0 + 1, String(n0));
+    await press("Enter"); await click("[data-act=fst]:not(.any)"); ok("誓いの文が出る", /マラカイトが、/.test(await text("#form .tell"))); await press("Enter"); await nap(500); ok("見張りが1件増える", (await js("document.querySelectorAll('.row').length")) === n0 + 1, String(n0));
     await click('.row:not(.rest) [data-act="rest"]'); await nap(300); ok("休ませると雲が来る", await js("!!document.querySelector('.cin')")); await nap(1200); ok("雲が止まる", await js("!document.querySelector('.cin')&&document.querySelectorAll('.rest').length===2"));
     await click('[data-act="drop"]'); await nap(400); ok("消える", (await js("document.querySelectorAll('.row').length")) === n0); await click('[data-act="undo"]'); await nap(400); ok("元に戻る", (await js("document.querySelectorAll('.row').length")) === n0 + 1);
     await press("f", 2); ok("Ctrl+Fで地図の探す欄へ", await js("document.activeElement.id==='find'")); await js(`(()=>{const f=document.getElementById("find");f.value="こはく";f.dispatchEvent(new Event("input",{bubbles:true}))})()`); await press("Enter"); await nap(300); ok("コハクの順位が出る", (await text(".gd h2")) === "コハク");

@@ -12,7 +12,7 @@ export class WatcherObject extends DurableObject {
     super(ctx, env);
     let history = null;
     try { history = new History(ctx.storage.sql, names.items); } catch (e) { console.log("記録を始められない", e?.message); }   // 記録がなくても、見張りは続ける
-    this.core = new Core(ctx.storage, env, (u, o) => fetch(u, o), () => Math.floor(Date.now() / 1000), history);
+    this.core = new Core(ctx.storage, env, (u, o) => fetch(u, o), () => Math.floor(Date.now() / 1000), history, names.items);
     this.line = Promise.resolve();
   }
   // 見張りの更新と5分ごとの確認が重ならないよう、1つずつ順番に行う
@@ -48,7 +48,7 @@ export default {
       try { body = text ? JSON.parse(text) : null; } catch { return json(400, { error: "bad json" }); }
     }
     if (role === "new" && !pairForm(body)) return json(400, { error: "bad pair" });    // 形の違うものは、見張り役の中まで通さない
-    const [status, out] = await watcher(env).api(request.method, path, body, Object.fromEntries(url.searchParams), me);
+    const [status, out] = await watcher(env).api(request.method, path, body, Object.fromEntries(url.searchParams), role === "admin" ? "admin" : me);
     return json(status, out);
   },
 };

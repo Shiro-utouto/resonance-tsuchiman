@@ -4,11 +4,13 @@ export const RANGES = { d: [1, "1日"], w: [7, "1週間"], m: [30, "1か月"] };
 export const GAP = 3.5 * HOUR;                       // これより長く記録がない所は、線をつながない
 
 // 記録と、いまの値段（live）を、古い順の [{t, v, live?}] にする。記録は何時台かしか分からないので、その時間の真ん中に置く
-export function points(h, { i, s, sd, u }, live, end) {
+export function points(h, { i, s, sd, u, op }, live, end) {
   const out = [];
+  // op があれば「どこかの駅」。駅と番号を問わず、その時間の一番高い（以下で待つなら一番安い）値段を1つずつにする
+  const at = new Map(), put = (t0, v) => { const p = op && at.get(t0); if (p) { if (op === "ge" ? v > p.v : v < p.v) p.v = v; return; } const q = { t: Math.min(t0 + HOUR / 2, end), t0, v }; at.set(t0, q); out.push(q); };
   for (const d of h?.days ?? []) for (const r of d.rows) {
-    if (r.i !== i || r.s !== s || r.sd !== sd) continue;
-    (u === "pct" ? r.q : r.p).forEach((v, k) => { const t0 = d.day * DAY - JST + k * HOUR; if (v !== null && t0 <= end) out.push({ t: Math.min(t0 + HOUR / 2, end), t0, v }); });
+    if ((!op && (r.i !== i || r.s !== s)) || r.sd !== sd) continue;
+    (u === "pct" ? r.q : r.p).forEach((v, k) => { const t0 = d.day * DAY - JST + k * HOUR; if (v !== null && t0 <= end) put(t0, v); });
   }
   out.sort((a, b) => a.t - b.t);
   const v = live && (u === "pct" ? live.q : live.v);

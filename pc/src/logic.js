@@ -3,6 +3,8 @@ export const STALE = 6 * 3600;                       // 秒。これより古い
 export const PICK = { min: 120, top: 3 };            // PICKUP：120%以上の、上から3つ
 export const OUTSIDE = "83000046";                   // 武林源（交子）。場所が分からないので地図には出さない
 
+export const ANY = "0";                              // 「どこかの駅」の見張りの、駅の番号（見張り役と同じ）
+
 // 値段は [値段, 更新時刻, パーセント, 上がり下がり]
 export const read = (p) => (p ? { v: p[0], ti: p[1], q: p[2] ?? null, rise: p[3] ?? null } : null);
 export const valueOf = (w, p) => (p ? (w.u === "pct" ? p[2] : p[0]) || null : null);
@@ -31,6 +33,12 @@ export function offers(prices, items, name, sd, now) {
     if (!o || better(p[0], o.v)) out.set(s, { s, i, ...read(p) });
   }
   return [...out.values()].sort((a, b) => (sd === "sell" ? b.v - a.v : a.v - b.v) || a.s.localeCompare(b.s));
+}
+// 「どこかの駅」で、いま目標にいちばん近い駅。list は offers の答え
+export function nearest(list, { op, u }) {
+  const v = (o) => (u === "pct" ? o.q : o.v); let b = null;
+  for (const o of list) if (v(o) !== null && (!b || (op === "ge" ? v(o) > v(b) : v(o) < v(b)))) b = o;
+  return b;
 }
 // 行ける駅のうちの一番と、2位との差
 export function best(list, off) {

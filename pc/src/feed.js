@@ -17,8 +17,8 @@ export class Feed {
     return null;
   }
   take(d) {
-    const { watches, log, status, device, now } = d;
-    return { link: "ok", watches, log, status, device, now };
+    const { watches, log, status, device, now, any } = d;
+    return { link: "ok", watches, log, status, device, now, any: Boolean(any) };      // any は、見張り役が「どこかの駅」を見張れるか
   }
   poll() {
     return this.queue(async () => {

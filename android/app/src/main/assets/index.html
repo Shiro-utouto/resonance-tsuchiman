@@ -276,7 +276,10 @@ let S={tab:'list',w:[],log:[],st:{},f:null,dirty:false,device:true},P=null,set=J
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.w)S={...S,w:o.w,log:o.log||[],st:o.st||{},dirty:!!o.dirty}}catch(e){}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({w:S.w,log:S.log,st:S.st,dirty:S.dirty}))}catch(e){}};
 const n=x=>(Math.round(x*100)/100).toLocaleString('ja-JP'),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const item=i=>NAMES.items[i]||'商品 '+i,sta=s=>STS[s]||'駅 '+s;
+// 「どこかの駅」の見張りは、駅の番号が '0'。見張り役が、同じ商品名の番号を全部の駅で見る。S.any は、見張り役がこれを見張れるか
+const ANY='0',item=i=>NAMES.items[i]||'商品 '+i,sta=s=>s===ANY?'どこかの駅':STS[s]||'駅 '+s;
+// 同時に届いた、ほかの駅
+const more=x=>x.more&&x.more.length?'ほか '+x.more.map(m=>sta(m[0])+' '+n(m[1])).join('、'):'';
 const ok=(w,v)=>w.op==='ge'?v>=w.t:v<=w.t,word=op=>op==='ge'?'以上':'以下',side=x=>x.sd==='buy'?'買う':'売る';
 // パーセントは相場チェッカーと同じ数字。u が 'pct' の見張りは、値段でなくパーセントを目標と比べる
 const pct=x=>x.u==='pct',num=(x,v)=>pct(x)?v+'%':n(v),val=(x,p)=>p?(pct(x)?p[2]:p[0])||null:null;
@@ -294,17 +297,19 @@ const cloudOf=w=>{const ms=Date.now()-flip.at;return flip.id===w.id&&ms<900?[w.o
 const wait={};window.NativeCb=(id,status,body)=>{const f=wait[id];delete wait[id];if(f)f({status,body:body?JSON.parse(body):null})};
 const call=(m,p,b)=>new Promise(r=>{const id=++seq;wait[id]=r;N.call(id,m,p,b?JSON.stringify(b):'')});
 const take=r=>{
- if(r.status===200){S.w=r.body.watches;S.log=r.body.log;S.st=r.body.status;S.device=r.body.device;S.dirty=false;net=''}
+ if(r.status===200){S.w=r.body.watches;S.log=r.body.log;S.st=r.body.status;S.device=r.body.device;S.any=!!r.body.any;S.dirty=false;net=''}
  else net=r.status===401||r.status===403?'この端末の鍵が、見張り役の登録と合わない。鍵の登録のやり直しが要る。':S.dirty?'見張り役につながらない。変更はまだ届いていない。':'見張り役につながらない。前に見た値段を出している。';
  return r.status===200};
 let line=Promise.resolve(),rev=0;
 const sync=()=>line=line.then(async()=>{const at=rev,d=S.dirty,r=await call(d?'PUT':'GET',d?'/watches':'/state',d?{watches:S.w.map(({id,i,s,sd,op,t,on,u})=>({id,i,s,sd,op,t,on,u}))}:null);if(at!==rev)return;take(r);draw()});
 const change=()=>{rev++;S.dirty=true;keep();return sync()};
 const loadPrices=async()=>{if(busy)return;busy=true;const r=await call('GET','/prices');busy=false;if(r.status===200){P=r.body.prices;S.st=r.body.status}else take(r);draw()};
-const pr=f=>P&&P[f.sd]&&P[f.sd][f.s]&&P[f.sd][f.s][f.i]||null;
+const pr=f=>f.s===ANY?best(f)[1]:P&&P[f.sd]&&P[f.sd][f.s]&&P[f.sd][f.s][f.i]||null;
+// 「どこかの駅」で、いま目標にいちばん近い駅と、その値段
+const best=f=>{let b=['',null],m=item(f.i);const v=p=>pct(f)?p[2]||0:p[0];if(P)for(const s in P[f.sd])for(const i in P[f.sd][s]){const p=P[f.sd][s][i];if(item(i)===m&&v(p)&&(!b[1]||(f.op==='ge'?v(p)>v(b[1]):v(p)<v(b[1]))))b=[s,p]}return b};
 
-function ntf(x){return `${ICON}<span class="top">レゾナンス通知マン・今</span><strong>${esc(item(x.i))}が ${pct(x)?num(x,x.q):n(x.v)}</strong><span>${esc(sta(x.s))}で${side(x)}値段${pct(x)?' '+n(x.v):''}／目標 ${num(x,x.t)} ${word(x.op)}に到達</span>${set.tale?`<em>${TALES[0]}</em>`:''}`}
-const sample=()=>{const w=S.w.find(w=>w.on)||S.w[0]||{i:'84700003',s:'83000006',sd:'sell',op:'ge',t:2400},v=Math.round(w.t*(w.op==='ge'?1.02:.98))||1;return pct(w)?{...w,q:v,v:val(w,w.p)?Math.round(w.p[0]*v/w.p[2])||1:2400}:{...w,v}};
+function ntf(x){return `${ICON}<span class="top">レゾナンス通知マン・今</span><strong>${esc(item(x.i))}が ${pct(x)?num(x,x.q):n(x.v)}</strong><span>${esc(sta(x.s))}で${side(x)}値段${pct(x)?' '+n(x.v):''}／目標 ${num(x,x.t)} ${word(x.op)}に到達${more(x)?'<br>'+esc(more(x)):''}</span>${set.tale?`<em>${TALES[0]}</em>`:''}`}
+const sample=()=>{const w0=S.w.find(w=>w.on)||S.w[0]||{i:'84700003',s:'83000006',sd:'sell',op:'ge',t:2400},w=w0.s===ANY?{...w0,s:w0.ps||'83000006'}:w0,v=Math.round(w.t*(w.op==='ge'?1.02:.98))||1;return pct(w)?{...w,q:v,v:val(w,w.p)?Math.round(w.p[0]*v/w.p[2])||1:2400}:{...w,v}};
 
 function draw(){
  for(const v of['list','add','log','set'])$('v-'+v).hidden=v!==S.tab;
@@ -316,10 +321,10 @@ function draw(){
  const err=net||(st.refused?'相場チェッカーに読み込みを断られたので、見張りを止めている。':st.fails>=2?`相場を${st.fails}回続けて読めていない。自動でまた試す。`:!S.device?'この端末がまだ通知先になっていない。設定の「通知が届かないとき」を見てほしい。':!N.notifOn()?'端末の設定で、このアプリの通知が止まっている。':'');
  $('err').hidden=!err;$('err').firstElementChild.textContent=err;$('retry').hidden=!st.refused||!!net;
  const L=S.w.map(w=>{const v=val(w,w.p),hit=v!==null&&ok(w,v),gap=v===null?0:Math.abs(v-w.t);return{w,v,hit,gap,c:hit?1:v===null?0:Math.max(0,1-gap/w.t/.3)}}).sort((a,b)=>b.w.on-a.w.on||b.c-a.c);
- $('list').innerHTML=L.map(({w,v,hit,gap})=>`<button class="leaf${hit&&w.on?' lit':''}" data-a="edit" data-v="${w.id}"><span class="watch${w.on?'':' rest'}">${moon(phase(w,v,hit),w.on,...cloudOf(w))}<h3>${esc(item(w.i))}</h3><span class="st"><i class="tag" style="font-style:normal">${side(w)}</i>${esc(sta(w.s))}</span><span class="now"><small>${w.p?hm(w.p[1])+' の値':'値段'}</small>${w.p?n(w.p[0])+pc(w.p):'不明'}</span><span class="aim"><span>${num(w,w.t)} ${word(w.op)}で知らせる</span><b class="${hit&&w.on?'hit':''}">${!w.on?'休み中':v===null?'値段なし':hit?'届いた':(phase(w,v,hit)==='soon'?'<i class="soon">もうすぐ</i>':'')+'あと '+num(w,gap)}</b></span></span></button>`).join('')||'<div class="leaf" style="text-align:center"><h3>まだ何も見張っていない</h3><div class="orn"><b></b></div><p class="note">下の「追加」から、商品と目標の値段を決める。</p></div>';
+ $('list').innerHTML=L.map(({w,v,hit,gap})=>`<button class="leaf${hit&&w.on?' lit':''}" data-a="edit" data-v="${w.id}"><span class="watch${w.on?'':' rest'}">${moon(phase(w,v,hit),w.on,...cloudOf(w))}<h3>${esc(item(w.i))}</h3><span class="st"><i class="tag" style="font-style:normal">${side(w)}</i>${esc(sta(w.s))}${w.s===ANY&&w.ps?`<small style="display:block">いま ${esc(sta(w.ps))}</small>`:''}</span><span class="now"><small>${w.p?hm(w.p[1])+' の値':'値段'}</small>${w.p?n(w.p[0])+pc(w.p):'不明'}</span><span class="aim"><span>${num(w,w.t)} ${word(w.op)}で知らせる</span><b class="${hit&&w.on?'hit':''}">${!w.on?'休み中':v===null?'値段なし':hit?'届いた':(phase(w,v,hit)==='soon'?'<i class="soon">もうすぐ</i>':'')+'あと '+num(w,gap)}</b></span></span></button>`).join('')||'<div class="leaf" style="text-align:center"><h3>まだ何も見張っていない</h3><div class="orn"><b></b></div><p class="note">下の「追加」から、商品と目標の値段を決める。</p></div>';
  const X=L.filter(x=>x.w.on),pool=SAY[!X.length?'none':X.some(x=>x.hit)?'hit':X.some(x=>phase(x.w,x.v,x.hit)==='soon')?'near':'wait'];$('say').textContent=pool[sayN%pool.length];
  $('sample').innerHTML=`<div class="ntf">${ntf(sample())}</div>`;
- $('log').innerHTML=S.log.map(x=>`<div class="log"><time>${hm(x.at)}</time><span>${esc(item(x.i))}</span><b>${pct(x)?num(x,x.q):n(x.v)}</b><small>${esc(sta(x.s))}で${side(x)}値段${pct(x)?' '+n(x.v):''}<br>目標 ${num(x,x.t)} ${word(x.op)}</small></div>`).join('')||'<p class="note">まだ知らせはない。目標に届くと、ここに残る。</p>';
+ $('log').innerHTML=S.log.map(x=>`<div class="log"><time>${hm(x.at)}</time><span>${esc(item(x.i))}</span><b>${pct(x)?num(x,x.q):n(x.v)}</b><small>${esc(sta(x.s))}で${side(x)}値段${pct(x)?' '+n(x.v):''}${more(x)?'<br>'+esc(more(x)):''}<br>目標 ${num(x,x.t)} ${word(x.op)}</small></div>`).join('')||'<p class="note">まだ知らせはない。目標に届くと、ここに残る。</p>';
  for(const[i,k]of[['q','quiet'],['vib','vib'],['tale','tale']])$(i).setAttribute('aria-checked',!!set[k]);
  $('qt').hidden=!set.quiet;$('q-a').value=set.a;$('q-b').value=set.b;
  $('snd').innerHTML=SND.map(([k,l])=>`<button data-a="snd" data-v="${k}" aria-pressed="${k===set.snd}">${l}</button>`).join('');
@@ -351,15 +356,15 @@ function form(){
  if(!f.m){const G=goods(f.sd),q=kana(find.trim()),h=q?G.filter(m=>kana(m).includes(q)):G;
   $('hits').innerHTML=!P?'<p>値段の表を読み込んでいる。</p>':h.slice(0,30).map(m=>`<button type="button" data-a="item" data-v="${esc(m)}"><span>${esc(m)}</span></button>`).join('')+(h.length>30?`<p>ほかに${h.length-30}件。名前を入れて絞り込む。</p>`:h.length?'':'<p>見つからない。別の書き方で探す。</p>')}
  const ss=f.m&&P?ssOf(f.sd,f.m):[];
- if(f.s&&!ss.some(x=>x[0]===f.s&&x[1]===f.i))ss.unshift([f.s,f.i]);
+ if(f.s&&f.s!==ANY&&!ss.some(x=>x[0]===f.s&&x[1]===f.i))ss.unshift([f.s,f.i]);
  const none=!f.m?'先に商品を選ぶ':!P?'値段の表を読み込んでいる。':ss.length?'':'いま値段の出ている駅がない';
- $('s-got').hidden=!f.s;$('s-got').querySelector('b').innerHTML=f.s?esc(staOf(ss,f.s,f.i))+(p?`<span>${n(p[0])}</span>`+pc(p):''):'';$('s-got').querySelector('button').hidden=ss.length<2;
+ $('s-got').hidden=!f.s;$('s-got').querySelector('b').innerHTML=f.s?esc(staOf(ss,f.s,f.i))+(p?`<span>${n(p[0])}</span>`+pc(p):''):'';$('s-got').querySelector('button').hidden=ss.length<2&&!S.any;
  $('s-no').hidden=!!f.s||!none;$('s-no').textContent=none;$('s-list').hidden=!!f.s||!!none;
- $('s-list').innerHTML=f.s?'':ss.map(([s,i])=>{const q=pr({...f,s,i});return `<button type="button" data-a="sta" data-v="${s},${i}"><span>${esc(staOf(ss,s,i))}${q?`<small>${hm(q[1])} の値</small>`:''}</span>${q?`<em>${n(q[0])}${pc(q)}</em>`:''}</button>`}).join('');
+ $('s-list').innerHTML=f.s?'':(S.any&&ss.length?`<button type="button" data-a="sta" data-v="${ANY},${ss[0][1]}"><span>どこかの駅<small>どこか1つでも届いたら知らせる</small></span></button>`:'')+ss.map(([s,i])=>{const q=pr({...f,s,i});return `<button type="button" data-a="sta" data-v="${s},${i}"><span>${esc(staOf(ss,s,i))}${q?`<small>${hm(q[1])} の値</small>`:''}</span>${q?`<em>${n(q[0])}${pc(q)}</em>`:''}</button>`}).join('');
  if($('f-t').value!==f.t)$('f-t').value=f.t;
  $('l-ft').textContent=pct(f)?'目標のパーセント':'目標の値段';
- $('f-now').textContent=p?`いま${side(f)}値段は ${n(p[0])}（${p[2]?p[2]+'%・':''}${hm(p[1])} の値）`:'';
- const full=f.i&&f.s&&t>0,blind=full&&p&&c===null,dup=full&&S.w.some(w=>w.id!==f.id&&w.i===f.i&&w.s===f.s&&w.sd===f.sd&&w.op===f.op&&w.t===t&&pct(w)===pct(f)),many=!f.id&&S.w.length>=50;
+ $('f-now').textContent=p?`いま${side(f)}値段は ${n(p[0])}（${f.s===ANY?sta(best(f)[0])+'・':''}${p[2]?p[2]+'%・':''}${hm(p[1])} の値）`:'';
+ const full=f.i&&f.s&&t>0,blind=full&&p&&c===null,dup=full&&S.w.some(w=>w.id!==f.id&&(w.i===f.i||f.s===ANY&&item(w.i)===f.m)&&w.s===f.s&&w.sd===f.sd&&w.op===f.op&&w.t===t&&pct(w)===pct(f)),many=!f.id&&S.w.length>=50;
  $('vow').textContent=full?`${sta(f.s)}で${f.m}を${side(f)}値段が ${num(f,t)} ${word(f.op)}になったら知らせる。`:`商品と駅と目標の${pct(f)?'パーセント':'値段'}を決める。`;
  $('warn').textContent=many?'見張りは50件まで。':dup?'同じ見張りがもうある。':blind?'この商品はいまパーセントが分からない。値段で決めてほしい。':full&&c!==null&&ok(f,c)?'もう目標に届いている。加えるとすぐ知らせる。':'';
  $('save').disabled=!full||dup||many||blind;$('save').textContent=f.id?'直して保存する':'見張りに加える';
@@ -407,7 +412,7 @@ const act={
  bat:()=>N.openApp()
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act[b.dataset.a](b.dataset.v&&/^-?1$/.test(b.dataset.v)&&b.dataset.a==='nud'?+b.dataset.v:b.dataset.v)});
-act.save=()=>{const f=S.f;if($('save').disabled)return;const w={i:f.i,s:f.s,sd:f.sd,op:f.op,u:f.u,t:+f.t,p:pr(f)};
+act.save=()=>{const f=S.f;if($('save').disabled)return;const w={i:f.i,s:f.s,sd:f.sd,op:f.op,u:f.u,t:+f.t,p:pr(f),ps:f.s===ANY?best(f)[0]:''};
  if(f.id)Object.assign(S.w.find(x=>x.id===f.id),w);else S.w.push({...w,id:Date.now(),on:1});
  S.f=null;if(document.activeElement)document.activeElement.blur();change();go('list');toast(f.id?'見張りを直した。':'見張りに加えた。')};
 // キーボードの決定では加えず、キーボードを閉じるだけ。加えるのはボタンだけ

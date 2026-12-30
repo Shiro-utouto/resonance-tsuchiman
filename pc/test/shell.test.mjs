@@ -18,6 +18,13 @@ test("通知の文。多い時と留守の間はまとめる", () => {
   assert.deepEqual(letters([e], names), [{ title: "コハクが届いた", body: "A駅で 1,200。目標は 1,000 以上", go: "map/コハク" }]); assert.match(letters([{ ...e, u: "pct", t: 110, q: 113 }], names)[0].body, /（113%）。目標は 110% 以上/);
   assert.equal(letters([e, e, e], names).length, 3); assert.equal(letters([e, e], names, true)[0].title, "留守の間に2件が届いた"); assert.equal(letters([e, e, e, e], names).length, 1); assert.deepEqual(letters([], names), []);
 });
+test("「どこかの駅」の通知は、駅の名前と値段を並べる。4駅からは数にする", () => {
+  const e = { i: "1", s: "10", sd: "sell", op: "ge", t: 1000, v: 1200, any: 1, more: [] }, m = (k) => Array.from({ length: k }, (_, j) => ["11", 1100 - j]);
+  assert.deepEqual(letters([e], names)[0], { title: "コハクが届いた", body: "A駅で 1,200。目標は 1,000 以上", go: "map/コハク" });
+  assert.deepEqual([letters([{ ...e, more: m(1) }], names)[0].title, letters([{ ...e, more: m(1) }], names)[0].body], ["コハクが2つの駅で届いた", "A駅で 1,200、B駅で 1,100。目標は 1,000 以上"]);
+  assert.match(letters([{ ...e, more: m(4) }], names)[0].body, /B駅で 1,099、ほか2駅。目標/); assert.match(letters([{ ...e, u: "pct", t: 110, q: 120, more: [["11", 1100, 112]] }], names)[0].body, /A駅で 1,200（120%）、B駅で 1,100（112%）。目標は 110% 以上/);
+  assert.match(letters([e, { ...e, more: m(2) }], names, true)[0].body, /コハク 1,200（A駅 ほか2駅）/);
+});
 test("PICKUPの通知は同じ商品で6時間に1回", () => {
   const p = { sell: { 10: { 1: [100, T, 130] } } }, a = pickLetter(p, names, [], {}, T); assert.match(a.letter.body, /コハク/); assert.equal(pickLetter(p, names, [], a.told, T + 60).letter, null);
   p.sell[10][1][1] = T + AGAIN; assert.ok(pickLetter(p, names, [], a.told, T + AGAIN).letter); assert.equal(pickLetter(p, names, ["10"], {}, T).letter, null);
